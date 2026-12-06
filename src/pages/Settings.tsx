@@ -1,11 +1,13 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router'
+import { Database, Palette, Plug, Sparkles, UserRound } from 'lucide-react'
 import { API_URL, VersionInfo, api } from '../api'
 import { DB, emptyDB, useStore } from '../store'
 import { statusLabel, useSync } from '../sync'
 import { today } from '../utils'
 import { PageHeader, Section, Tabs } from '../components/ui'
 import { AiSettings } from '../components/AiSettings'
-import { TokenSettings } from '../components/TokenSettings'
+import { McpSettings } from '../components/McpSettings'
 import { LANGS, locale, t, useLang } from '../i18n'
 import { useTheme, ThemeMode } from '../theme'
 
@@ -45,64 +47,106 @@ export default function Settings() {
     ['Weekly Reviews', db.weeks.length], ['Books', db.books.length],
   ] as const
 
+  const groups = SETTINGS_GROUPS.filter(g => !g.needsAccount || sync.auth)
+  const { hash } = useLocation()
+  const current = groups.find(g => `#${g.id}` === hash) ?? groups[0]
+
+  // Auf dem Handy ist die Navigation eine scrollbare Leiste: die aktive Gruppe in den sichtbaren Bereich holen
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  }, [current.id])
+
   return (
     <>
       <PageHeader icon="⚙️" title="Settings" />
 
-      <Section title="Konto & Synchronisierung" icon="☁️">
-        {sync.auth ? (
-          <div className="settings-account">
-            <p>{t('Angemeldet als')} <strong>{sync.auth.email}</strong></p>
-            <p className="muted">
-              Status: <span className={`sync-dot s-${sync.status}`} /> {t(statusLabel[sync.status])}
-              {sync.lastSynced && <> · {t('zuletzt')} {new Date(sync.lastSynced).toLocaleString(locale())}</>}
-            </p>
-            {sync.message && <p className="notice">{t(sync.message)}</p>}
-            <div className="toolbar">
-              <button className="btn" onClick={sync.syncNow}>{t('Jetzt synchronisieren')}</button>
-              <button className="btn danger" onClick={() => confirm(t('Abmelden? Die Daten bleiben in diesem Browser erhalten.')) && sync.logout()}>{t('Abmelden')}</button>
-            </div>
-            <AccountActions />
+      <div className="settings-layout">
+        <nav ref={navRef} className="settings-nav" aria-label={t('Einstellungen')}>
+          {groups.map(g => (
+            <Link key={g.id} to={{ hash: g.id }} replace className={g.id === current.id ? 'on' : ''} aria-current={g.id === current.id ? 'page' : undefined}>
+              <g.icon size={16} strokeWidth={1.8} />{t(g.label)}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="settings-body">
+          <div className="settings-head">
+            <h2>{t(current.label)}</h2>
+            <p className="muted">{t(current.lead)}</p>
           </div>
-        ) : <AuthForm />}
-        <p className="hint small">Server: {API_URL}</p>
-      </Section>
 
-      {sync.auth && <AiSettings />}
+          {current.id === 'konto' && (
+            <Section title="Konto & Synchronisierung" icon="☁️">
+              {sync.auth ? (
+                <div className="settings-account">
+                  <p>{t('Angemeldet als')} <strong>{sync.auth.email}</strong></p>
+                  <p className="muted">
+                    Status: <span className={`sync-dot s-${sync.status}`} /> {t(statusLabel[sync.status])}
+                    {sync.lastSynced && <> · {t('zuletzt')} {new Date(sync.lastSynced).toLocaleString(locale())}</>}
+                  </p>
+                  {sync.message && <p className="notice">{t(sync.message)}</p>}
+                  <div className="toolbar">
+                    <button className="btn" onClick={sync.syncNow}>{t('Jetzt synchronisieren')}</button>
+                    <button className="btn danger" onClick={() => confirm(t('Abmelden? Die Daten bleiben in diesem Browser erhalten.')) && sync.logout()}>{t('Abmelden')}</button>
+                  </div>
+                  <AccountActions />
+                </div>
+              ) : <AuthForm />}
+              <p className="hint small">Server: {API_URL}</p>
+            </Section>
+          )}
 
-      {sync.auth && <TokenSettings />}
+          {current.id === 'darstellung' && <Appearance />}
 
-      {sync.auth && <VersionHistory />}
+          {current.id === 'ki' && <AiSettings />}
 
-      <Appearance />
+          {current.id === 'mcp' && <McpSettings />}
 
-      <Section title="Daten" icon="💾">
-        <div className="stat-row">
-          {counts.map(([l, n]) => <div key={l} className="stat"><b>{n}</b><span>{l}</span></div>)}
+          {current.id === 'daten' && (
+            <>
+              <Section title="Daten" icon="💾">
+                <div className="stat-row">
+                  {counts.map(([l, n]) => <div key={l} className="stat"><b>{n}</b><span>{l}</span></div>)}
+                </div>
+                <div className="toolbar">
+                  <button className="btn" onClick={exportJson}>{t('Als JSON exportieren')}</button>
+                  <button className="btn" onClick={() => fileRef.current?.click()}>{t('JSON importieren')}</button>
+                  <input ref={fileRef} type="file" accept="application/json,.json" hidden
+                    onChange={e => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = '' }} />
+                </div>
+                {importMsg && <p className="notice">{importMsg}</p>}
+              </Section>
+
+              {sync.auth && <VersionHistory />}
+
+              <Section title="Zurücksetzen" icon="🧹">
+                <p className="hint">{t('Mit Konto wird der vorherige Stand automatisch gesichert und lässt sich unter „Sicherungen“ wiederherstellen. Ohne Konto vorher exportieren!')}</p>
+                <div className="toolbar">
+                  <button className="btn" onClick={() => { if (confirm(t('Alle Daten durch die Beispieldaten ersetzen?'))) { sync.markSnapshot('Vor Zurücksetzen'); reset() } }}>{t('Beispieldaten laden')}</button>
+                  <button className="btn danger" onClick={() => {
+                    if (!confirm(t('Wirklich ALLE Einträge löschen? Areas, Resources und Habits bleiben erhalten.'))) return
+                    sync.markSnapshot('Vor Leeren')
+                    replace({ ...emptyDB(), name: db.name, areas: db.areas, resources: db.resources, habits: db.habits })
+                  }}>{t('Mit leerem Template starten')}</button>
+                </div>
+              </Section>
+            </>
+          )}
         </div>
-        <div className="toolbar">
-          <button className="btn" onClick={exportJson}>{t('Als JSON exportieren')}</button>
-          <button className="btn" onClick={() => fileRef.current?.click()}>{t('JSON importieren')}</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden
-            onChange={e => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = '' }} />
-        </div>
-        {importMsg && <p className="notice">{importMsg}</p>}
-      </Section>
-
-      <Section title="Zurücksetzen" icon="🧹">
-        <p className="hint">{t('Mit Konto wird der vorherige Stand automatisch gesichert und lässt sich unter „Sicherungen“ wiederherstellen. Ohne Konto vorher exportieren!')}</p>
-        <div className="toolbar">
-          <button className="btn" onClick={() => { if (confirm(t('Alle Daten durch die Beispieldaten ersetzen?'))) { sync.markSnapshot('Vor Zurücksetzen'); reset() } }}>{t('Beispieldaten laden')}</button>
-          <button className="btn danger" onClick={() => {
-            if (!confirm(t('Wirklich ALLE Einträge löschen? Areas, Resources und Habits bleiben erhalten.'))) return
-            sync.markSnapshot('Vor Leeren')
-            replace({ ...emptyDB(), name: db.name, areas: db.areas, resources: db.resources, habits: db.habits })
-          }}>{t('Mit leerem Template starten')}</button>
-        </div>
-      </Section>
+      </div>
     </>
   )
 }
+
+/** Gruppen der Einstellungen; der Link geht über den Hash (/einstellungen#mcp), „#ki“ bleibt für den Assistenten gültig */
+const SETTINGS_GROUPS: { id: string; label: string; lead: string; icon: typeof UserRound; needsAccount?: boolean }[] = [
+  { id: 'konto', label: 'Konto', lead: 'Anmeldung und Synchronisierung deines Workspaces.', icon: UserRound },
+  { id: 'darstellung', label: 'Darstellung', lead: 'Sprache und Farbmodus für dieses Gerät.', icon: Palette },
+  { id: 'ki', label: 'KI-Assistent', lead: 'Eigene API-Keys und Tageslimit für den Assistenten.', icon: Sparkles, needsAccount: true },
+  { id: 'mcp', label: 'MCP-Verbindung', lead: 'Verbinde einen Agenten oder ein Tool mit deinem Journal.', icon: Plug, needsAccount: true },
+  { id: 'daten', label: 'Daten', lead: 'Export, Import, Sicherungen und Zurücksetzen.', icon: Database },
+]
 
 function AuthForm() {
   const sync = useSync()
