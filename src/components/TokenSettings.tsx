@@ -8,12 +8,19 @@ import { locale, t } from '../i18n'
 const mcpUrl = () => new URL(API_URL, window.location.origin).href.replace(/\/+$/, '') + '/mcp'
 const command = (token: string) => `claude mcp add --transport http journal ${mcpUrl()} --header "Authorization: Bearer ${token}"`
 
+/** Text zum Einfügen in einen Agenten (Claude Code o. Ä.), der die Verbindung selbst einrichtet */
+const agentPrompt = (token: string) => t(
+  'Richte den Journal-MCP-Server für mich ein. Er läuft remote per HTTP (Streamable HTTP) unter {url} und authentifiziert sich mit dem Header „Authorization: Bearer {token}“.\n\nIn Claude Code führst du dafür diesen Befehl aus:\n{command}\n\nNutzt du ein anderes Programm, trag den Server dort als Remote-MCP-Server mit genau diesem Header ein.\n\nPrüfe danach, ob die Verbindung steht (zum Beispiel mit dem Tool list_areas), und sag mir, ob ich neu starten muss. Gib das Token nicht in deiner Antwort aus.',
+  { url: mcpUrl(), token, command: command(token) },
+)
+
 /** Persönliche Zugriffs-Tokens, z. B. damit Claude Code über den MCP-Server Tasks anlegen kann */
 export function TokenSettings() {
   const [tokens, setTokens] = useState<TokenInfo[] | null>(null)
   const [name, setName] = useState('Claude Code')
   const [fresh, setFresh] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [way, setWay] = useState<'agent' | 'terminal'>('agent')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -23,7 +30,7 @@ export function TokenSettings() {
   async function create(e: FormEvent) {
     e.preventDefault()
     if (!name.trim() || busy) return
-    setBusy(true); setError(''); setCopied(false)
+    setBusy(true); setError(''); setCopied(false); setWay('agent')
     try {
       const { token, ...info } = await api.createToken(name.trim())
       setFresh(token)
@@ -37,7 +44,7 @@ export function TokenSettings() {
   }
   async function copy() {
     if (!fresh) return
-    try { await navigator.clipboard.writeText(command(fresh)); setCopied(true) } catch { /* Zwischenablage nicht verfügbar */ }
+    try { await navigator.clipboard.writeText(way === 'agent' ? agentPrompt(fresh) : command(fresh)); setCopied(true) } catch { /* Zwischenablage nicht verfügbar */ }
   }
 
   return (
@@ -53,10 +60,21 @@ export function TokenSettings() {
       {fresh && (
         <div className="ai-key" role="status">
           <div className="ai-key-head"><KeyRound size={16} strokeWidth={1.9} /><span className="strong">{t('Neues Token – wird nur jetzt angezeigt')}</span></div>
-          <p className="muted small">{t('Füge diesen Befehl in dein Terminal ein, um Claude Code zu verbinden:')}</p>
-          <code className="token-value">{command(fresh)}</code>
+          <div className="toolbar" role="tablist" aria-label={t('Verbindung einrichten')}>
+            {(['agent', 'terminal'] as const).map(w => (
+              <button key={w} role="tab" aria-selected={way === w} className={`chip${way === w ? ' on' : ''}`} onClick={() => { setWay(w); setCopied(false) }}>
+                {w === 'agent' ? t('Agent erledigt das') : t('Im Terminal')}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            {way === 'agent'
+              ? t('Kopiere diesen Text und füge ihn in Claude Code oder einen anderen Agenten ein. Er richtet die Verbindung selbst ein.')
+              : t('Füge diesen Befehl in dein Terminal ein, um Claude Code zu verbinden:')}
+          </p>
+          <code className="token-value token-pre">{way === 'agent' ? agentPrompt(fresh) : command(fresh)}</code>
           <div className="ai-key-actions">
-            <button className="chip" onClick={copy}>{copied ? <CheckIcon size={14} /> : <Copy size={14} />} {copied ? t('Kopiert') : t('Befehl kopieren')}</button>
+            <button className="chip" onClick={copy}>{copied ? <CheckIcon size={14} /> : <Copy size={14} />} {copied ? t('Kopiert') : way === 'agent' ? t('Text kopieren') : t('Befehl kopieren')}</button>
             <button className="chip" onClick={() => setFresh(null)}>{t('Fertig')}</button>
           </div>
           <p className="muted small">{t('Nur das Token, für andere Programme:')} <code className="token-inline">{fresh}</code></p>
