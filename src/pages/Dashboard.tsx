@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { CalendarRange, Moon, NotebookPen, Plus, Sun } from 'lucide-react'
+import { ArrowRight, CalendarRange, Moon, NotebookPen, Plus, Sun } from 'lucide-react'
 import { PRIORITIES, useStore } from '../store'
 import { REVIEW_STEPS, addDays, diffDays, fmtDate, startOfWeek, today } from '../utils'
 import { useEditor } from '../components/Editor'
@@ -140,6 +140,7 @@ export default function Dashboard() {
                 <span className={`entry-kind ${r.kind}`}>{r.label}</span>
                 <span className="entry-preview">{r.text || <span className="muted">{tr('Noch nichts notiert')}</span>}</span>
                 <span className="muted small">{fmtDate(r.date, { day: 'numeric', month: 'short' })}</span>
+                <ArrowRight size={15} className="entry-arrow" aria-hidden />
               </Link>
             )) : <Empty>Dein erster Eintrag fehlt noch. Beginne mit dem Morning Journal.</Empty>}
           </Section>

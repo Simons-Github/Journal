@@ -180,6 +180,7 @@ function Shell() {
       <div className="main">
         <ConflictBanner />
         <main className="content">
+          <div key={loc.pathname} className="page-enter">
           <ErrorBoundary resetKey={loc.pathname}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
@@ -203,6 +204,7 @@ function Shell() {
               <Route path="*" element={<Dashboard />} />
             </Routes>
           </ErrorBoundary>
+          </div>
         </main>
       </div>
       <MobileNav />

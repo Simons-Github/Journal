@@ -55,7 +55,7 @@ export function Check({ checked, onChange, label, strike = true }: { checked: bo
   return (
     <label className={`check ${checked && strike ? 'is-done' : ''}`}>
       <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
-      <span className="box" aria-hidden>{checked ? '✓' : ''}</span>
+      <span className="box" aria-hidden><svg viewBox="0 0 12 12"><path d="M2.5 6.3l2.4 2.4 4.6-5" /></svg></span>
       {label !== undefined && <span className="check-label">{label}</span>}
     </label>
   )
