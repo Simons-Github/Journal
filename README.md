@@ -17,6 +17,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Notes, study notes with review dates and a book list
 - Optional AI assistant that searches your notes and suggests tasks, using your own API key
 - Optional AI course import that turns a PDF, web page or YouTube course into a project with dated tasks
+- MCP server: let Claude Code or another agent add and change tasks, projects and goals from chat, without a deploy
 - English and German interface
 
 <p>
@@ -31,8 +32,9 @@ A journal and planner built around the "12-week year": morning and evening journ
 | Frontend | React 18, TypeScript, React Router, Vite, plain CSS with light and dark themes |
 | Backend | Express, deployed as a single Vercel Function under `/api` |
 | Database | PostgreSQL (Neon), Prisma 7 |
-| Auth | JWT in an httpOnly cookie, bcrypt, Zod for input validation |
+| Auth | JWT in an httpOnly cookie, bcrypt, Zod for input validation, hashed personal access tokens for agents |
 | AI | Anthropic SDK, optionally Gemini and the YouTube Data API for course import |
+| Agents | MCP over Streamable HTTP (`@modelcontextprotocol/sdk`) |
 | Tooling | Vitest, GitHub Actions, Vercel |
 
 ## How it works
@@ -44,6 +46,7 @@ Browser (React)
         ├── /auth       register, login, logout, account
         ├── /workspace  load, versioned save, backups, restore
         ├── /ai         assistant, course import, API keys
+        ├── /mcp        MCP endpoint for agents (token only)
         └── Prisma  ->  Postgres
 ```
 
@@ -52,6 +55,27 @@ Every change is written to `localStorage` right away, so the app works offline a
 I store the workspace as one JSON document per user (up to 4 MB) instead of separate tables for tasks, notes and habits. That keeps sync, export and import simple, and I don't need a migration for every UI change. The downside is that the server can't query inside the data, and conflicts are resolved for the whole workspace, not per entry. To make mistakes recoverable, the server keeps the last 50 versions and takes a snapshot before imports, restores and conflicts.
 
 The AI features use the user's own API key. Keys are encrypted with AES-256-GCM and never sent back to the browser. When the assistant reads a course page from a pasted link, the server only connects to public addresses and checks every redirect, so it can't be used to reach internal services (SSRF).
+
+## Connect an agent (MCP)
+
+The app has a remote [MCP](https://modelcontextprotocol.io) endpoint, so you can say "add three tasks for tomorrow" in Claude Code and the change shows up in the app, with no commit or deploy in between.
+
+1. Sign in, open Settings → MCP connection and create a token. It is shown once.
+2. Pick a way to connect: paste a ready-made prompt into your agent, run the `claude mcp add` command in a terminal, or enter the URL and header by hand in another tool.
+
+```sh
+claude mcp add --transport http journal https://journal.berger-labs.com/api/mcp --header "Authorization: Bearer wm_..."
+```
+
+The tools cover tasks (list, add, update, complete, delete), projects (list, add, update, archive), goals (list, add, update) and areas (read only). Journal entries, habits, notes and account actions are not exposed.
+
+I treated this as write access for a program, so it is deliberately narrow:
+
+- **Same rules as the app.** The endpoint uses the workspace version check, never overwrites with `force` and retries on a conflict. Before every change the server takes a backup labelled "Claude Code: …" that you can restore under Settings → Data.
+- **Tokens are limited.** Only a SHA-256 hash is stored. A token can use `/api/mcp` and the workspace API, but it can't create tokens, change the account or use the AI endpoints, which would spend your own API keys. Invalid tokens are rate-limited per address. You can revoke a token at any time.
+- **Open tabs catch up.** The app pulls the server state when you switch back to a tab, so an agent's change appears without a conflict dialog.
+
+A local stdio variant of the same tools lives in [`mcp/server.ts`](mcp/server.ts) for testing against `npm run dev`. Details are in [docs/development.md](docs/development.md).
 
 ## Running locally
 
@@ -69,12 +93,14 @@ Environment variables, scripts and troubleshooting are in [docs/development.md](
 
 ## Tests
 
-`npm test` runs the Vitest suite without a database or network. It covers the date helpers and progress math, the sync rules (409 on stale versions, the size limit, backups) against the real Express app with an in-memory Prisma stand-in, the SSRF checks and the key encryption. CI runs the tests and the production build.
+`npm test` runs the Vitest suite without a database or network. It covers the date helpers and progress math, the sync rules (409 on stale versions, the size limit, backups) against the real Express app with an in-memory Prisma stand-in, the SSRF checks, the key encryption, token sign-in and the MCP endpoint (tools over HTTP, scopes, rate limit, backups) and the workspace operations the tools use. CI runs the tests and the production build.
 
 ## Limitations
 
 - No password reset by email, since the app doesn't send emails.
 - Switching the language translates the interface, not your entries.
+- The MCP endpoint signs in with a personal token, not OAuth, so it works with tools that accept a custom header (Claude Code, Cursor, VS Code) but can't be added as a connector in claude.ai.
+- Agents can change tasks, projects and goals only. Notes, journal entries and habits stay out of reach on purpose.
 - Not installable as a PWA. On phones it runs in the browser.
 
 ## License
