@@ -10,13 +10,13 @@ const KEEP_VERSIONS = 50
 /** Automatische Sicherung höchstens alle 10 Minuten */
 const AUTO_SNAPSHOT_MS = 10 * 60_000
 /** Vercel-Functions akzeptieren max. 4,5 MB Request-Body */
-const MAX_BYTES = 4 * 1024 * 1024
+export const MAX_BYTES = 4 * 1024 * 1024
 
-type Tx = Prisma.TransactionClient
-type Row = { data: Prisma.JsonValue; version: number; updatedAt: Date }
+export type Tx = Prisma.TransactionClient
+export type Row = { data: Prisma.JsonValue; version: number; updatedAt: Date }
 const dto = (w: Row) => ({ data: w.data, version: w.version, updatedAt: w.updatedAt })
 
-async function snapshot(tx: Tx, userId: string, current: Row, reason: string | undefined) {
+export async function snapshot(tx: Tx, userId: string, current: Row, reason: string | undefined) {
   if (!reason) {
     const last = await tx.workspaceVersion.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } })
     if (last && Date.now() - last.createdAt.getTime() < AUTO_SNAPSHOT_MS) return

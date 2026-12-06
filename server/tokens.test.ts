@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 /** Tokens für den MCP-Server: Bearer-Anmeldung, einmalige Anzeige, Widerruf und Einschränkungen */
 const fake = vi.hoisted(() => {
   type Tok = { id: string; userId: string; name: string; tokenHash: string; last4: string; createdAt: Date; lastUsedAt: Date | null }
-  const state = { tokens: [] as Tok[], workspace: null as null | { userId: string; data: unknown; version: number; updatedAt: Date }, n: 0 }
+  const state = { tokens: [] as Tok[], workspace: null as null | { userId: string; data: unknown; version: number; updatedAt: Date }, n: 0, attempts: [] as string[], backups: [] as string[] }
   const prisma = {
     apiToken: {
       findUnique: async ({ where }: { where: { tokenHash: string } }) => state.tokens.find(t => t.tokenHash === where.tokenHash) ?? null,
@@ -27,8 +27,21 @@ const fake = vi.hoisted(() => {
       findUnique: async () => state.workspace,
       create: async ({ data }: { data: { userId: string; data: unknown } }) => (state.workspace = { ...data, version: 1, updatedAt: new Date() }),
       update: async ({ data }: { data: { data: unknown; version: number } }) => (state.workspace = { ...state.workspace!, ...data }),
+      updateMany: async ({ where, data }: { where: { version: number }; data: { data: unknown; version: number } }) => {
+        if (!state.workspace || state.workspace.version !== where.version) return { count: 0 }
+        state.workspace = { ...state.workspace, ...data }
+        return { count: 1 }
+      },
     },
-    workspaceVersion: { findFirst: async () => null, findMany: async () => [], create: async () => ({}), deleteMany: async () => ({}) },
+    authAttempt: {
+      count: async ({ where }: { where: { key: string } }) => state.attempts.filter(k => k === where.key).length,
+      createMany: async ({ data }: { data: { key: string }[] }) => { state.attempts.push(...data.map(d => d.key)); return { count: data.length } },
+      deleteMany: async () => ({ count: 0 }),
+    },
+    workspaceVersion: {
+      findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({}),
+      create: async ({ data }: { data: { reason: string } }) => { state.backups.push(data.reason); return {} },
+    },
     $transaction: <T>(fn: (t: unknown) => Promise<T>) => fn(prisma),
   }
   return { state, prisma }
@@ -49,7 +62,7 @@ beforeAll(async () => {
   cookie = `wm_session=${jwt.sign({ sub: 'user-1' }, SECRET)}`
 })
 afterAll(async () => { await new Promise(resolve => server.close(resolve)); vi.unstubAllEnvs() })
-beforeEach(() => { fake.state.tokens = []; fake.state.workspace = null })
+beforeEach(() => { fake.state.tokens = []; fake.state.workspace = null; fake.state.attempts = []; fake.state.backups = [] })
 
 const req = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
   fetch(base + '/api' + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -97,8 +110,65 @@ describe('personal access tokens', () => {
     expect((await req('GET', '/ai/keys', auth)).status).toBe(403)
   })
 
+  it('blocks an address after too many invalid tokens', async () => {
+    for (let i = 0; i < 30; i++) expect((await req('GET', '/workspace', { Authorization: `Bearer wm_bad${i}` })).status).toBe(401)
+    expect((await req('GET', '/workspace', { Authorization: 'Bearer wm_bad' })).status).toBe(429)
+  })
+
   it('limits the number of tokens', async () => {
     for (let i = 0; i < 10; i++) expect((await createToken(`t${i}`)).status).toBe(201)
     expect((await createToken('one too many')).status).toBe(409)
+  })
+})
+
+describe('remote MCP endpoint', () => {
+  const rpc = async (token: string | null, method: string, params: unknown = {}) => {
+    const res = await fetch(`${base}/api/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    })
+    return { status: res.status, body: await res.json().catch(() => null) as any } // eslint-disable-line @typescript-eslint/no-explicit-any
+  }
+  const call = (token: string, name: string, args: unknown) => rpc(token, 'tools/call', { name, arguments: args })
+
+  it('needs a token, not a browser session', async () => {
+    expect((await rpc(null, 'tools/list')).status).toBe(401)
+    const res = await fetch(`${base}/api/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: '{}' })
+    expect(res.status).toBe(401)
+  })
+
+  it('lists the tools', async () => {
+    const { body: tok } = await createToken()
+    const r = await rpc(tok.token, 'tools/list')
+    expect(r.status).toBe(200)
+    expect(r.body.result.tools.map((t: { name: string }) => t.name)).toContain('add_tasks')
+  })
+
+  it('adds a task to the workspace with a labelled backup and bumps the version', async () => {
+    const { body: tok } = await createToken()
+    await req('PUT', '/workspace', { Authorization: `Bearer ${tok.token}` }, { data: { tasks: [], projects: [] }, baseVersion: 0 })
+    const r = await call(tok.token, 'add_tasks', { tasks: [{ title: 'Per Remote', priority: 'Hoch' }] })
+    expect(r.body.result.isError).toBeFalsy()
+    const ws = fake.state.workspace!
+    expect(ws.version).toBe(2)
+    expect((ws.data as { tasks: { title: string }[] }).tasks[0].title).toBe('Per Remote')
+    expect(fake.state.backups).toEqual(['Claude Code: 1 Task(s) angelegt'])
+  })
+
+  it('reports a missing workspace and bad input as tool errors', async () => {
+    const { body: tok } = await createToken()
+    const none = await call(tok.token, 'list_tasks', {})
+    expect(none.body.result.isError).toBe(true)
+    expect(none.body.result.content[0].text).toContain('Workspace')
+    await req('PUT', '/workspace', { Authorization: `Bearer ${tok.token}` }, { data: { tasks: [] }, baseVersion: 0 })
+    const bad = await call(tok.token, 'add_tasks', { tasks: [{ title: 'x', due: '2026-02-31' }] })
+    expect(bad.body.result.isError).toBe(true)
+    expect(fake.state.workspace!.version).toBe(1)
+  })
+
+  it('does not allow GET', async () => {
+    const { body: tok } = await createToken()
+    expect((await req('GET', '/mcp', { Authorization: `Bearer ${tok.token}` })).status).toBe(405)
   })
 })
