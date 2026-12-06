@@ -46,9 +46,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1]
   if (bearer) {
     try {
-      if (!bearer.startsWith(TOKEN_PREFIX)) throw new HttpError(401, 'Ungültiges Token')
-      const row = await prisma.apiToken.findUnique({ where: { tokenHash: hashToken(bearer) } })
-      if (!row) throw new HttpError(401, 'Ungültiges oder widerrufenes Token')
+      // Tokens sind 256 Bit lang und nicht zu erraten; die Begrenzung bremst Skripte, die es trotzdem versuchen
+      const ipKey = `token-ip:${clientIp(req)}`
+      if (await tooMany(ipKey, 30, 15)) throw new HttpError(429, 'Zu viele ungültige Tokens – bitte in 15 Minuten erneut versuchen')
+      const row = bearer.startsWith(TOKEN_PREFIX) ? await prisma.apiToken.findUnique({ where: { tokenHash: hashToken(bearer) } }) : null
+      if (!row) {
+        await recordAttempt(ipKey)
+        throw new HttpError(401, 'Ungültiges oder widerrufenes Token')
+      }
       req.userId = row.userId
       req.viaToken = true
       // Nutzung höchstens stündlich festhalten, um nicht bei jeder Anfrage zu schreiben

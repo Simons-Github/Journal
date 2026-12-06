@@ -1,8 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { Check as CheckIcon, Copy, KeyRound } from 'lucide-react'
-import { ApiError, TokenInfo, api } from '../api'
+import { API_URL, ApiError, TokenInfo, api } from '../api'
 import { Section } from './ui'
 import { locale, t } from '../i18n'
+
+/** Adresse des MCP-Endpunkts, auch wenn die API unter einer relativen Adresse (/api) läuft */
+const mcpUrl = () => new URL(API_URL, window.location.origin).href.replace(/\/+$/, '') + '/mcp'
+const command = (token: string) => `claude mcp add --transport http journal ${mcpUrl()} --header "Authorization: Bearer ${token}"`
 
 /** Persönliche Zugriffs-Tokens, z. B. damit Claude Code über den MCP-Server Tasks anlegen kann */
 export function TokenSettings() {
@@ -33,7 +37,7 @@ export function TokenSettings() {
   }
   async function copy() {
     if (!fresh) return
-    try { await navigator.clipboard.writeText(fresh); setCopied(true) } catch { /* Zwischenablage nicht verfügbar */ }
+    try { await navigator.clipboard.writeText(command(fresh)); setCopied(true) } catch { /* Zwischenablage nicht verfügbar */ }
   }
 
   return (
@@ -49,11 +53,13 @@ export function TokenSettings() {
       {fresh && (
         <div className="ai-key" role="status">
           <div className="ai-key-head"><KeyRound size={16} strokeWidth={1.9} /><span className="strong">{t('Neues Token – wird nur jetzt angezeigt')}</span></div>
-          <code className="token-value">{fresh}</code>
+          <p className="muted small">{t('Füge diesen Befehl in dein Terminal ein, um Claude Code zu verbinden:')}</p>
+          <code className="token-value">{command(fresh)}</code>
           <div className="ai-key-actions">
-            <button className="chip" onClick={copy}>{copied ? <CheckIcon size={14} /> : <Copy size={14} />} {copied ? t('Kopiert') : t('Kopieren')}</button>
+            <button className="chip" onClick={copy}>{copied ? <CheckIcon size={14} /> : <Copy size={14} />} {copied ? t('Kopiert') : t('Befehl kopieren')}</button>
             <button className="chip" onClick={() => setFresh(null)}>{t('Fertig')}</button>
           </div>
+          <p className="muted small">{t('Nur das Token, für andere Programme:')} <code className="token-inline">{fresh}</code></p>
         </div>
       )}
       {tokens && tokens.length > 0 && (

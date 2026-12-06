@@ -4,6 +4,7 @@ import { ZodError } from 'zod'
 import { authRouter, secret } from './auth.js'
 import { workspaceRouter } from './workspace.js'
 import { aiRouter } from './ai/router.js'
+import { mcpRouter } from './mcp.js'
 import { HttpError } from './http.js'
 
 const app = express()
@@ -35,6 +36,7 @@ app.use('/api', (_req, _res, next) => { try { secret(); next() } catch (e) { nex
 app.use('/api/auth', authRouter)
 app.use('/api/workspace', workspaceRouter)
 app.use('/api/ai', aiRouter)
+app.use('/api/mcp', mcpRouter)
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route nicht gefunden')))
 

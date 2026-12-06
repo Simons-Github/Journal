@@ -77,7 +77,7 @@ src/
 ├── i18n.tsx          # English translations (German text is the key)
 └── styles.css        # Design tokens and all styles
 server/               # Express API: auth, workspace, AI assistant
-mcp/                  # MCP server for Claude Code (tasks, projects, goals)
+mcp/                  # MCP tools for Claude Code (shared by /api/mcp and the stdio server)
 server/generated/     # Prisma Client, generated on npm install (not versioned)
 api/index.ts          # Vercel Function entry point
 prisma/               # Schema and migrations
@@ -87,25 +87,22 @@ docs/screenshots/     # Images used in the README
 
 ## Claude Code integration (MCP server)
 
-`mcp/server.ts` lets Claude Code change tasks, projects and goals through chat, with no commit or deploy. It runs locally over stdio and talks to the normal `/api/workspace` API, so versioning and backups apply. Every change takes a backup first (reason "Claude Code: …") that you can restore under Settings. It never overwrites with `force`; on a version conflict it reloads and retries.
+Claude Code can change tasks, projects and goals through chat, with no commit or deploy. The app serves a remote MCP endpoint at `/api/mcp` (Streamable HTTP, stateless). It uses the same rules as `PUT /api/workspace`: version check, a backup before every change (reason "Claude Code: …", restorable under Settings) and never `force`. On a version conflict it reloads and retries.
 
-1. In the app, open Settings → Access tokens and create a token. It is shown once.
-2. Put it in `.env.mcp.local` (git-ignored):
+1. In the app, open Settings → Access tokens and create a token. It is shown once, together with a ready-made command.
+2. Paste that command into a terminal:
 
    ```sh
-   JOURNAL_URL=http://localhost:3001            # or https://journal.berger-labs.com
-   JOURNAL_TOKEN=wm_...
+   claude mcp add --transport http journal https://journal.berger-labs.com/api/mcp --header "Authorization: Bearer wm_..."
    ```
 
-3. Register the server in `.mcp.json` (also git-ignored) and restart Claude Code:
-
-   ```json
-   { "mcpServers": { "journal": { "command": "node", "args": ["--env-file-if-exists=.env.mcp.local", "--import", "tsx", "mcp/server.ts"] } } }
-   ```
+3. Start a new Claude Code session. `/mcp` should list `journal` as connected.
 
 Tools: `list_tasks`, `add_tasks`, `update_task`, `complete_task`, `delete_task`, `list_projects`, `add_project`, `update_project`, `list_goals`, `add_goal`, `update_goal`, `list_areas`. Journal entries, habits, notes and account actions are not exposed.
 
-A token can read and save the workspace only. It cannot create tokens, use the AI endpoints (which would spend your own API keys) or change the account. Revoke a token in Settings. Open tabs pick up changes when you switch back to them.
+A token can read and save the workspace and use `/api/mcp`, nothing else. It cannot create tokens, use the AI endpoints (which would spend your own API keys) or change the account. `/api/mcp` accepts tokens only, not the browser session. Invalid tokens are rate-limited per address. Revoke a token in Settings. Open tabs pick up changes when you switch back to them.
+
+**Local variant (stdio).** `mcp/server.ts` offers the same tools over stdio and calls the HTTP API. It is handy for testing against `npm run dev`. Put `JOURNAL_URL` and `JOURNAL_TOKEN` in `.env.mcp.local` (git-ignored) and register it with `claude mcp add journal -- node --env-file-if-exists=.env.mcp.local --import tsx mcp/server.ts`.
 
 Changes to the data format (a new collection such as quizzes) are code changes: add the type to `DB`, the key to `COLLECTIONS` in `server/workspace.ts` and the UI, then deploy once.
 
