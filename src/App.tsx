@@ -16,6 +16,7 @@ import NotesManager from './pages/NotesManager'
 import TodoManager from './pages/TodoManager'
 import School from './pages/School'
 import Books from './pages/Books'
+import Quiz, { DeckPage } from './pages/Quiz'
 import Settings from './pages/Settings'
 import { HOME, NAV } from './nav'
 import { SyncProvider, statusLabel, useSync } from './sync'
@@ -199,6 +200,8 @@ function Shell() {
               <Route path="/notizen" element={<NotesManager />} />
               <Route path="/todo" element={<TodoManager />} />
               <Route path="/studium" element={<School />} />
+              <Route path="/quiz" element={<Quiz />} />
+              <Route path="/quiz/:id" element={<DeckPage />} />
               <Route path="/buecher" element={<Books />} />
               <Route path="/einstellungen" element={<Settings />} />
               <Route path="*" element={<Dashboard />} />

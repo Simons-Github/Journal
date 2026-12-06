@@ -15,9 +15,10 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Tasks with inbox, today, next 7 days, priorities and a drag-and-drop calendar
 - Habit tracker with streaks and a 30-day chart
 - Notes, study notes with review dates and a book list
+- Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition (Again, Hard, Good, Easy), with a due count on Today
 - Optional AI assistant that searches your notes and suggests tasks, using your own API key
 - Optional AI course import that turns a PDF, web page or YouTube course into a project with dated tasks
-- MCP server: let Claude Code or another agent add and change tasks, projects and goals from chat, without a deploy
+- MCP server: let Claude Code or another agent add and change tasks, projects and goals, or generate flashcards, from chat, without a deploy
 - English and German interface
 
 <p>
@@ -67,7 +68,7 @@ The app has a remote [MCP](https://modelcontextprotocol.io) endpoint, so you can
 claude mcp add --transport http journal https://journal.berger-labs.com/api/mcp --header "Authorization: Bearer wm_..."
 ```
 
-The tools cover tasks (list, add, update, complete, delete), projects (list, add, update, archive), goals (list, add, update) and areas (read only). Journal entries, habits, notes and account actions are not exposed.
+The tools cover tasks (list, add, update, complete, delete), projects (list, add, update, archive), goals (list, add, update), flashcard decks (list, add deck, list cards, add cards in bulk) and areas (read only). So you can say "make 15 cards on the Krebs cycle" and learn them in the app the same day. Journal entries, habits, notes and account actions are not exposed.
 
 I treated this as write access for a program, so it is deliberately narrow:
 

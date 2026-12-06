@@ -1,5 +1,5 @@
 import {
-  BookOpen, Brain, CalendarRange, FolderKanban, GraduationCap, House, Layers, ListChecks,
+  BookOpen, Brain, CalendarRange, CircleHelp, FolderKanban, GraduationCap, House, Layers, ListChecks,
   NotebookPen, Repeat, Sunrise, Sunset, Target, type LucideIcon,
 } from 'lucide-react'
 
@@ -25,6 +25,7 @@ export const NAV: NavGroup[] = [
     { to: '/habits', label: 'Habits', icon: Repeat, description: 'Gute aufbauen, schlechte loswerden' },
     { to: '/notizen', label: 'Notes', icon: NotebookPen, description: 'Sammeln, sortieren, wiederfinden' },
     { to: '/studium', label: 'Study', icon: GraduationCap, description: 'Fächer, Lernzettel und Stundenplan' },
+    { to: '/quiz', label: 'Quiz', icon: CircleHelp, description: 'Karteikarten mit Active Recall, die du nach Plan wiederholst' },
     { to: '/buecher', label: 'Books', icon: BookOpen, description: 'Was du liest und gelesen hast' },
   ] },
 ]

@@ -9,7 +9,7 @@ export interface Backend {
   mutate<R>(label: string, fn: (d: ops.Data) => ops.Change<R>): Promise<R>
 }
 
-/** Die Werkzeuge für Claude: Tasks, Projekte und Ziele */
+/** Die Werkzeuge für Claude: Tasks, Projekte, Ziele und Karteikarten */
 export function registerTools(s: McpServer, backend: Backend) {
   const date = z.string().describe('Datum im Format JJJJ-MM-TT')
   const priority = z.enum(ops.PRIORITIES).describe('Priorität: Hoch, Mittel, Gering oder leer')
@@ -98,4 +98,29 @@ export function registerTools(s: McpServer, backend: Backend) {
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, () => run(() => backend.read(ops.listAreas)))
+
+  s.registerTool('list_decks', {
+    description: 'Listet Karteikarten-Stapel mit Anzahl der Karten und der heute fälligen.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, () => run(() => backend.read(ops.listDecks)))
+
+  s.registerTool('list_cards', {
+    description: 'Listet die Karten eines Stapels (Frage, Antwort, Fälligkeit). Vor dem Anlegen neuer Karten nutzen, um Dubletten zu vermeiden.',
+    inputSchema: { deckId: id('Stapels'), limit: z.number().int().min(1).max(500).optional() },
+    annotations: { readOnlyHint: true },
+  }, ({ deckId, limit }) => run(() => backend.read(d => ops.listCards(d, deckId, limit))))
+
+  s.registerTool('add_deck', {
+    description: 'Legt einen Karteikarten-Stapel an. Danach mit add_cards füllen.',
+    inputSchema: { name: z.string(), icon: z.string().optional().describe('Ein Emoji') },
+  }, args => run(() => backend.mutate('Stapel angelegt', d => ops.addDeck(d, args))))
+
+  s.registerTool('add_cards', {
+    description: 'Fügt einem Stapel Karteikarten hinzu (Frage vorne, Antwort hinten). Gute Karten fragen genau eine Sache ab, mit kurzer, überprüfbarer Antwort. Mehrere Karten bitte in einem Aufruf anlegen. Die Karten sind sofort zum Lernen fällig.',
+    inputSchema: {
+      deckId: id('Stapels'),
+      cards: z.array(z.object({ front: z.string().describe('Frage'), back: z.string().describe('Antwort') })).min(1).max(100),
+    },
+  }, ({ deckId, cards }) => run(() => backend.mutate(`${cards.length} Karte(n) angelegt`, d => ops.addCards(d, deckId, cards))))
 }
