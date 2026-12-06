@@ -22,6 +22,7 @@ model User {
   versions  WorkspaceVersion[]
   aiUsage   AiUsage[]
   apiKeys   UserApiKey[]
+  apiTokens ApiToken[]
 
   @@map("users")
 }
@@ -96,4 +97,21 @@ model UserApiKey {
 
   @@id([userId, provider])
   @@map("user_api_keys")
+}
+
+/// Persönliche Zugriffs-Tokens (z. B. für den MCP-Server von Claude Code). Gespeichert wird nur der SHA-256-Hash.
+model ApiToken {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  /// Die letzten vier Zeichen, damit man das Token in der Oberfläche wiedererkennt
+  last4      String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_tokens")
 }

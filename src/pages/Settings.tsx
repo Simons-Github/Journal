@@ -5,6 +5,7 @@ import { statusLabel, useSync } from '../sync'
 import { today } from '../utils'
 import { PageHeader, Section, Tabs } from '../components/ui'
 import { AiSettings } from '../components/AiSettings'
+import { TokenSettings } from '../components/TokenSettings'
 import { LANGS, locale, t, useLang } from '../i18n'
 import { useTheme, ThemeMode } from '../theme'
 
@@ -68,6 +69,8 @@ export default function Settings() {
       </Section>
 
       {sync.auth && <AiSettings />}
+
+      {sync.auth && <TokenSettings />}
 
       {sync.auth && <VersionHistory />}
 

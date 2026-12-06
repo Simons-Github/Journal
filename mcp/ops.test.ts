@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { OpError, addGoal, addProject, addTasks, deleteTask, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data } from './ops.js'
+
+const base = (): Data => ({
+  name: 'x',
+  areas: [{ id: 'a1', name: 'Gesundheit', icon: '💪' }],
+  goals: [{ id: 'g1', title: 'Fit werden', done: false, why: '' }],
+  projects: [{ id: 'p1', name: 'Laufen', status: 'To Do', goalId: 'g1' }],
+  tasks: [
+    { id: 't1', title: 'Schuhe kaufen', done: false, priority: 'Hoch', projectId: 'p1', due: '2020-01-01', createdAt: 'x' },
+    { id: 't2', title: 'Plan schreiben', done: true, priority: '', createdAt: 'x', doneAt: 'y' },
+    { id: 't3', title: 'Irgendwann', done: false, priority: '', createdAt: 'x' },
+  ],
+  habitLog: { '2026-01-01': ['h1'] },
+})
+
+describe('tasks', () => {
+  it('lists open tasks by due date, undated last, with the project name', () => {
+    const r = listTasks(base(), {})
+    expect(r.tasks.map(t => t.id)).toEqual(['t1', 't3'])
+    expect(r.tasks[0].project).toEqual({ id: 'p1', name: 'Laufen' })
+  })
+
+  it('filters overdue and by query', () => {
+    expect(listTasks(base(), { due: 'overdue' }).tasks.map(t => t.id)).toEqual(['t1'])
+    expect(listTasks(base(), { status: 'all', query: 'PLAN' }).tasks.map(t => t.id)).toEqual(['t2'])
+  })
+
+  it('adds tasks in the app format without touching other data', () => {
+    const d = base()
+    const { data, result } = addTasks(d, [{ title: '  Neu  ', due: '2026-12-24', priority: 'Mittel', projectId: 'p1' }])
+    const t = (data.tasks as Record<string, unknown>[]).at(-1)!
+    expect(t).toMatchObject({ title: 'Neu', done: false, due: '2026-12-24', priority: 'Mittel', projectId: 'p1' })
+    expect(typeof t.createdAt).toBe('string')
+    expect(result.added[0].id).toBe(t.id)
+    expect(data.habitLog).toBe(d.habitLog)
+    expect((d.tasks as unknown[]).length).toBe(3) // Eingabe bleibt unverändert
+  })
+
+  it('rejects bad input with a readable error', () => {
+    expect(() => addTasks(base(), [{ title: 'x', due: '2026-02-31' }])).toThrow(OpError)
+    expect(() => addTasks(base(), [{ title: ' ' }])).toThrow('Titel')
+    expect(() => addTasks(base(), [{ title: 'x', projectId: 'nope' }])).toThrow('Projekt')
+  })
+
+  it('sets and clears doneAt like the app, and null clears optional fields', () => {
+    const done = updateTask(base(), { id: 't1', done: true })
+    const t = (done.data.tasks as Record<string, unknown>[]).find(x => x.id === 't1')!
+    expect(t.done).toBe(true)
+    expect(typeof t.doneAt).toBe('string')
+
+    const undone = updateTask(done.data, { id: 't1', done: false, due: null, projectId: null })
+    const u = (undone.data.tasks as Record<string, unknown>[]).find(x => x.id === 't1')!
+    expect(u).not.toHaveProperty('doneAt')
+    expect(u).not.toHaveProperty('due')
+    expect(u).not.toHaveProperty('projectId')
+  })
+
+  it('deletes only the named task', () => {
+    const { data, result } = deleteTask(base(), 't3')
+    expect((data.tasks as { id: string }[]).map(t => t.id)).toEqual(['t1', 't2'])
+    expect(result.deleted.title).toBe('Irgendwann')
+    expect(() => deleteTask(base(), 'zz')).toThrow('Task')
+  })
+})
+
+describe('projects and goals', () => {
+  it('adds a project with a valid area and goal, and counts tasks', () => {
+    const { data, result } = addProject(base(), { name: 'Marathon', areaId: 'a1', goalId: 'g1', status: 'Doing' })
+    expect(result.project).toMatchObject({ name: 'Marathon', status: 'Doing', areaId: 'a1', goalId: 'g1' })
+    expect(listProjects(data).find(p => p.id === 'p1')).toMatchObject({ tasksOpen: 1, tasksDone: 0 })
+    expect(() => addProject(base(), { name: 'x', areaId: 'nope' })).toThrow('Bereich')
+  })
+
+  it('archives a project and hides it from the default list', () => {
+    const { data } = updateProject(base(), { id: 'p1', archived: true, status: 'Done' })
+    expect(listProjects(data)).toHaveLength(0)
+    expect(listProjects(data, true)).toHaveLength(1)
+  })
+
+  it('adds and completes a goal', () => {
+    const added = addGoal(base(), { title: 'Buch schreiben', deadline: '2027-03-01', why: 'Weil' })
+    expect(added.result.goal).toMatchObject({ done: false, deadline: '2027-03-01', why: 'Weil' })
+    const done = updateGoal(added.data, { id: added.result.goal.id, done: true, deadline: null })
+    expect((done.data.goals as Record<string, unknown>[]).at(-1)).toMatchObject({ done: true })
+    expect((done.data.goals as Record<string, unknown>[]).at(-1)).not.toHaveProperty('deadline')
+  })
+})

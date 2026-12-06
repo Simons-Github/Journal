@@ -8,6 +8,7 @@ export class ApiError extends Error {
 }
 
 export interface RemoteWorkspace { data: Record<string, unknown>; version: number; updatedAt: string }
+export interface TokenInfo { id: string; name: string; last4: string; createdAt: string; lastUsedAt: string | null }
 export interface VersionInfo { id: string; version: number; reason: string; createdAt: string; bytes: number; tasks: number; notes: number }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -35,6 +36,10 @@ export const api = {
   logout: () => request<{ ok: true }>('/auth/logout', json('POST', {})),
   changePassword: (current: string, next: string) => request<{ ok: true }>('/auth/password', json('POST', { current, next })),
   deleteAccount: (password: string) => request<{ ok: true }>('/auth/account', json('DELETE', { password })),
+
+  tokens: () => request<TokenInfo[]>('/auth/tokens'),
+  createToken: (name: string) => request<TokenInfo & { token: string }>('/auth/tokens', json('POST', { name })),
+  revokeToken: (id: string) => request<{ ok: true }>(`/auth/tokens/${id}`, json('DELETE', {})),
 
   getWorkspace: () => request<RemoteWorkspace | null>('/workspace'),
   putWorkspace: (data: unknown, baseVersion: number, opts: { force?: boolean; snapshot?: string } = {}) =>

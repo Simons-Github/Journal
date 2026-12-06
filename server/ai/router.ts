@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { Router } from 'express'
 import { z } from 'zod'
-import { requireAuth } from '../auth.js'
+import { requireAuth, requireSession } from '../auth.js'
 import { HttpError, handler } from '../http.js'
 import { TOOLS, addDays, loadWorkspace, runTool, weekdayName, type Proposal, type Source } from './tools.js'
 import { BUDGET_RANGE, assertBudget, assertFetchLimit, claudeUsage, dailyBudgetUsd, defaultBudgetUsd, recordFetch, recordUsage, usedTodayMicros, type Usage } from './usage.js'
@@ -89,7 +89,8 @@ function userMessage(e: unknown): string {
 }
 
 export const aiRouter = Router()
-aiRouter.use(requireAuth)
+// Tokens (MCP-Server) dürfen nur den Workspace nutzen – nicht die KI mit den Keys des Nutzers
+aiRouter.use(requireAuth, requireSession)
 
 aiRouter.get('/status', handler(async (req, res) => {
   const { keys } = await keysFor(req.userId!)

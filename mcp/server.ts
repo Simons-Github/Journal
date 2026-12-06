@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+/**
+ * MCP-Server für Claude Code: Tasks, Projekte und Ziele des Journals per Chat ändern.
+ * Läuft lokal über stdio und spricht mit der normalen Journal-API (lokal oder live).
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { z } from 'zod'
+import { configFromEnv, mutate, read, type Config } from './client.js'
+import * as ops from './ops.js'
+
+const cfg: Config = configFromEnv()
+const server = new McpServer({ name: 'journal', version: '1.0.0' })
+
+const date = z.string().describe('Datum im Format JJJJ-MM-TT')
+const priority = z.enum(ops.PRIORITIES).describe('Priorität: Hoch, Mittel, Gering oder leer')
+const status = z.enum(ops.PROJECT_STATUSES)
+const id = (what: string) => z.string().describe(`ID des ${what} (aus der jeweiligen list_*-Abfrage)`)
+
+type Out = { content: { type: 'text'; text: string }[]; isError?: boolean }
+const ok = (v: unknown): Out => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }] })
+async function run(fn: () => Promise<unknown>): Promise<Out> {
+  try { return ok(await fn()) } catch (e) {
+    const msg = e instanceof ops.OpError || e instanceof Error ? e.message : String(e)
+    return { content: [{ type: 'text', text: msg }], isError: true }
+  }
+}
+
+server.registerTool('list_tasks', {
+  description: 'Listet Tasks, standardmäßig die offenen, nach Fälligkeit sortiert. Liefert auch das heutige Datum.',
+  inputSchema: {
+    status: z.enum(['open', 'done', 'all']).optional(),
+    due: z.enum(['overdue', 'today', 'week', 'none']).optional().describe('overdue = überfällig, week = nächste 7 Tage, none = ohne Datum'),
+    projectId: z.string().optional(),
+    query: z.string().optional().describe('Teil des Titels'),
+    limit: z.number().int().min(1).max(500).optional(),
+  },
+  annotations: { readOnlyHint: true },
+}, args => run(() => read(cfg, d => ops.listTasks(d, args))))
+
+server.registerTool('add_tasks', {
+  description: 'Legt einen oder mehrere Tasks an. Mehrere Tasks bitte in einem Aufruf anlegen (eine Sicherung statt vieler).',
+  inputSchema: {
+    tasks: z.array(z.object({ title: z.string(), due: date.optional(), priority: priority.optional(), projectId: z.string().optional() })).min(1).max(100),
+  },
+}, ({ tasks }) => run(() => mutate(cfg, `${tasks.length} Task(s) angelegt`, d => ops.addTasks(d, tasks))))
+
+server.registerTool('update_task', {
+  description: 'Ändert einen Task. Nur übergebene Felder ändern sich; null entfernt Fälligkeit oder Projekt. done=true hakt ihn ab.',
+  inputSchema: { id: id('Tasks'), title: z.string().optional(), due: date.nullable().optional(), priority: priority.optional(), projectId: z.string().nullable().optional(), done: z.boolean().optional() },
+}, args => run(() => mutate(cfg, 'Task geändert', d => ops.updateTask(d, args))))
+
+server.registerTool('complete_task', {
+  description: 'Hakt einen Task ab (oder nimmt das Abhaken mit done=false zurück).',
+  inputSchema: { id: id('Tasks'), done: z.boolean().optional().describe('Standard: true') },
+}, ({ id, done }) => run(() => mutate(cfg, done === false ? 'Task wieder geöffnet' : 'Task erledigt', d => ops.updateTask(d, { id, done: done ?? true }))))
+
+server.registerTool('delete_task', {
+  description: 'Löscht einen Task endgültig (über die Sicherungen in der App wiederherstellbar). Im Zweifel lieber abhaken.',
+  inputSchema: { id: id('Tasks') },
+  annotations: { destructiveHint: true },
+}, ({ id }) => run(() => mutate(cfg, 'Task gelöscht', d => ops.deleteTask(d, id))))
+
+server.registerTool('list_projects', {
+  description: 'Listet Projekte mit Status und Anzahl offener und erledigter Tasks.',
+  inputSchema: { includeArchived: z.boolean().optional() },
+  annotations: { readOnlyHint: true },
+}, ({ includeArchived }) => run(() => read(cfg, d => ops.listProjects(d, includeArchived))))
+
+server.registerTool('add_project', {
+  description: 'Legt ein Projekt an, optional mit Bereich und Ziel.',
+  inputSchema: { name: z.string(), status: status.optional(), areaId: z.string().optional(), goalId: z.string().optional() },
+}, args => run(() => mutate(cfg, 'Projekt angelegt', d => ops.addProject(d, args))))
+
+server.registerTool('update_project', {
+  description: 'Ändert ein Projekt (Name, Status, Bereich, Ziel) oder archiviert es mit archived=true. Projekte werden nicht gelöscht.',
+  inputSchema: { id: id('Projekts'), name: z.string().optional(), status: status.optional(), areaId: z.string().nullable().optional(), goalId: z.string().nullable().optional(), archived: z.boolean().optional() },
+}, args => run(() => mutate(cfg, 'Projekt geändert', d => ops.updateProject(d, args))))
+
+server.registerTool('list_goals', {
+  description: 'Listet Ziele (standardmäßig nur offene) mit Deadline, Bereich und Anzahl der Projekte.',
+  inputSchema: { includeDone: z.boolean().optional() },
+  annotations: { readOnlyHint: true },
+}, ({ includeDone }) => run(() => read(cfg, d => ops.listGoals(d, includeDone))))
+
+server.registerTool('add_goal', {
+  description: 'Legt ein Ziel an. „why“ ist die persönliche Begründung.',
+  inputSchema: { title: z.string(), areaId: z.string().optional(), deadline: date.optional(), why: z.string().optional() },
+}, args => run(() => mutate(cfg, 'Ziel angelegt', d => ops.addGoal(d, args))))
+
+server.registerTool('update_goal', {
+  description: 'Ändert ein Ziel oder hakt es mit done=true ab. null entfernt Bereich oder Deadline.',
+  inputSchema: { id: id('Ziels'), title: z.string().optional(), areaId: z.string().nullable().optional(), deadline: date.nullable().optional(), why: z.string().optional(), done: z.boolean().optional() },
+}, args => run(() => mutate(cfg, 'Ziel geändert', d => ops.updateGoal(d, args))))
+
+server.registerTool('list_areas', {
+  description: 'Listet die Lebensbereiche (nur lesen), damit Projekte und Ziele richtig zugeordnet werden.',
+  inputSchema: {},
+  annotations: { readOnlyHint: true },
+}, () => run(() => read(cfg, ops.listAreas)))
+
+await server.connect(new StdioServerTransport())
