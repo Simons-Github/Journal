@@ -16,6 +16,12 @@ interface Project { id: string; name: string; status: ProjectStatus; areaId?: st
 interface Goal { id: string; title: string; areaId?: string; done: boolean; deadline?: string; why: string }
 interface Area { id: string; name: string; icon?: string; archived?: boolean }
 
+interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
+interface Card {
+  id: string; deckId: string; front: string; back: string; createdAt: string
+  due: string; interval: number; ease: number; reps: number; lapses: number
+}
+
 export class OpError extends Error {}
 
 export interface Change<R> { data: Data; result: R }
@@ -206,4 +212,42 @@ export function updateGoal(d: Data, p: GoalPatch): Change<{ goal: Goal }> {
   if (p.deadline) date(p.deadline, 'Deadline')
   const next = patch(old, { title: p.title?.trim(), areaId: p.areaId, deadline: p.deadline, why: p.why, done: p.done })
   return { data: withKey(d, 'goals', goals.map(g => (g.id === p.id ? next : g))), result: { goal: next } }
+}
+
+// ---------- Quiz ----------
+export function listDecks(d: Data) {
+  const cards = list<Card>(d, 'cards')
+  const t0 = today()
+  return list<Deck>(d, 'decks').map(k => {
+    const own = cards.filter(c => c.deckId === k.id)
+    return { id: k.id, name: k.name, icon: k.icon, cards: own.length, due: own.filter(c => c.due <= t0).length }
+  })
+}
+
+export function listCards(d: Data, deckId: string, limit = 200) {
+  const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
+  const own = list<Card>(d, 'cards').filter(c => c.deckId === deckId)
+  return { deck: { id: deck.id, name: deck.name }, total: own.length, cards: own.slice(0, limit).map(c => ({ id: c.id, front: c.front, back: c.back, due: c.due })) }
+}
+
+export function addDeck(d: Data, i: { name: string; icon?: string }): Change<{ deck: Deck }> {
+  const name = i.name.trim()
+  if (!name) throw new OpError('Ein Stapel braucht einen Namen')
+  const deck: Deck = { id: uid(), name, icon: i.icon?.trim() || '🗂️', createdAt: new Date().toISOString() }
+  return { data: withKey(d, 'decks', [...list<Deck>(d, 'decks'), deck]), result: { deck } }
+}
+
+/** Neue Karten sind sofort fällig. Die Startwerte entsprechen newSchedule() in src/srs.ts. */
+export function addCards(d: Data, deckId: string, inputs: { front: string; back: string }[]): Change<{ added: number; deck: string }> {
+  const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
+  if (!inputs.length) throw new OpError('Keine Karten angegeben')
+  const now = new Date().toISOString()
+  const due = today()
+  const added: Card[] = inputs.map(i => {
+    const front = i.front.trim(), back = i.back.trim()
+    if (!front || !back) throw new OpError('Eine Karte braucht Frage und Antwort')
+    return { id: uid(), deckId, front, back, createdAt: now, due, interval: 0, ease: 2.5, reps: 0, lapses: 0 }
+  })
+  // Neueste zuerst, wie in der App (add() stellt vorne an)
+  return { data: withKey(d, 'cards', [...added, ...list<Card>(d, 'cards')]), result: { added: added.length, deck: deck.name } }
 }

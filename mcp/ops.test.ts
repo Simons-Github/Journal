@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OpError, addGoal, addProject, addTasks, deleteTask, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data } from './ops.js'
+import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data } from './ops.js'
 
 const base = (): Data => ({
   name: 'x',
@@ -84,5 +84,27 @@ describe('projects and goals', () => {
     const done = updateGoal(added.data, { id: added.result.goal.id, done: true, deadline: null })
     expect((done.data.goals as Record<string, unknown>[]).at(-1)).toMatchObject({ done: true })
     expect((done.data.goals as Record<string, unknown>[]).at(-1)).not.toHaveProperty('deadline')
+  })
+})
+
+describe('quiz', () => {
+  it('creates a deck and adds due cards in the app format, without touching other data', () => {
+    const d = base()
+    const deck = addDeck(d, { name: ' Anatomie ' })
+    expect(deck.result.deck).toMatchObject({ name: 'Anatomie', icon: '🗂️' })
+    const withCards = addCards(deck.data, deck.result.deck.id, [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }])
+    expect(withCards.result).toEqual({ added: 2, deck: 'Anatomie' })
+    const cards = withCards.data.cards as { front: string; due: string; ease: number; reps: number; lapses: number; interval: number }[]
+    expect(cards.map(c => c.front)).toEqual(['Q1', 'Q2'])
+    expect(cards[0]).toMatchObject({ ease: 2.5, reps: 0, lapses: 0, interval: 0 })
+    expect(withCards.data.tasks).toEqual(d.tasks)
+    expect(listDecks(withCards.data)).toEqual([expect.objectContaining({ name: 'Anatomie', cards: 2, due: 2 })])
+  })
+
+  it('rejects unknown decks, empty names and incomplete cards', () => {
+    expect(() => addCards(base(), 'nope', [{ front: 'a', back: 'b' }])).toThrow(OpError)
+    expect(() => addDeck(base(), { name: ' ' })).toThrow(OpError)
+    const deck = addDeck(base(), { name: 'X' })
+    expect(() => addCards(deck.data, deck.result.deck.id, [{ front: 'a', back: ' ' }])).toThrow(OpError)
   })
 })

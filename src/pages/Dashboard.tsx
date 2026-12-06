@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { CalendarRange, Moon, NotebookPen, Plus, Sun } from 'lucide-react'
+import { ArrowRight, CalendarRange, Moon, NotebookPen, Plus, Sun } from 'lucide-react'
 import { PRIORITIES, useStore } from '../store'
 import { REVIEW_STEPS, addDays, diffDays, fmtDate, startOfWeek, today } from '../utils'
 import { useEditor } from '../components/Editor'
@@ -8,6 +8,7 @@ import { HabitChart, HabitChecklist } from '../components/Habits'
 import { ProjectTable } from '../components/Boards'
 import { TaskList } from '../components/TaskList'
 import { Check, Empty, Pill, Section, Tabs } from '../components/ui'
+import { dueQueue } from '../srs'
 import { useJournalActions } from './Journal'
 import { locale, t as tr } from '../i18n'
 
@@ -49,6 +50,7 @@ export default function Dashboard() {
     ...db.weeks.map(d => ({ id: d.id, date: d.date, kind: 'week', label: 'Weekly', text: d.wentWell || d.reflection, to: `/woche/${d.id}` })),
   ].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 6)
 
+  const dueCards = dueQueue(db.cards, t).length
   const dueReviews = db.notes.filter(n => n.nextReview && n.nextReview <= t && !n.archived)
 
   return (
@@ -86,6 +88,12 @@ export default function Dashboard() {
             </div>
             <HabitChecklist date={t} />
           </Section>
+
+          {dueCards > 0 && (
+            <Section title="Quiz" actions={<Link className="btn" to="/quiz">{tr('Lernen')}<ArrowRight size={15} /></Link>}>
+              <p className="quiz-today"><strong>{dueCards}</strong> {dueCards === 1 ? tr('Karte wartet auf dich.') : tr('Karten warten auf dich.')}</p>
+            </Section>
+          )}
 
           {dueReviews.length > 0 && (
             <Section title="Heute wiederholen">
@@ -140,6 +148,7 @@ export default function Dashboard() {
                 <span className={`entry-kind ${r.kind}`}>{r.label}</span>
                 <span className="entry-preview">{r.text || <span className="muted">{tr('Noch nichts notiert')}</span>}</span>
                 <span className="muted small">{fmtDate(r.date, { day: 'numeric', month: 'short' })}</span>
+                <ArrowRight size={15} className="entry-arrow" aria-hidden />
               </Link>
             )) : <Empty>Dein erster Eintrag fehlt noch. Beginne mit dem Morning Journal.</Empty>}
           </Section>

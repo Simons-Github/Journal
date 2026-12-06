@@ -4,6 +4,8 @@ import { REVIEW_STEPS, addDays, dueLabel, fmtDate, isoDate, parseDate, today, ui
 import { useEditor } from '../components/Editor'
 import { CourseImportButton } from '../components/CourseImport'
 import { GoalsByArea, ProjectBoard } from '../components/Boards'
+import { dueQueue } from '../srs'
+import { Link } from 'react-router'
 import { AddRow, Empty, PageHeader, Section, Stars, Tabs } from '../components/ui'
 import { locale, t as tr } from '../i18n'
 
@@ -19,6 +21,8 @@ export default function School() {
   const subjects = db.resources.filter(r => r.areaId === area?.id)
   const notes = db.notes.filter(n => n.areaId === area?.id && !n.archived)
   const t = today()
+  const subjectIds = new Set(subjects.map(s => s.id))
+  const dueCards = dueQueue(db.cards.filter(c => subjectIds.has(db.decks.find(d => d.id === c.deckId)?.resourceId || '')), t).length
 
   const groups = [{ id: '', icon: '', name: tr('Ohne Resource / Fach') }, ...subjects]
     .map(s => ({ ...s, items: notes.filter(n => (n.resourceId || '') === s.id) }))
@@ -35,7 +39,7 @@ export default function School() {
     <>
       <PageHeader icon="🎓" title="Study" cover="school" />
 
-      <Section title="Fächer" icon="🏷️" actions={<CourseImportButton />}>
+      <Section title="Fächer" icon="🏷️" actions={<>{dueCards > 0 && <Link className="chip" to="/quiz">{tr('Quiz: {n} fällig', { n: dueCards })}</Link>}<CourseImportButton /></>}>
         <div className="gallery">
           {subjects.map(s => (
             <button key={s.id} className="gallery-card" onClick={() => ed.open('resource', s.id)}>

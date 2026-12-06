@@ -22,6 +22,14 @@ export interface Note {
   createdAt: string; updatedAt: string
   nextReview?: string; reviewCount: number; rating: number
 }
+/** Stapel von Karteikarten, optional einem Fach (Resource) zugeordnet */
+export interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
+/** Karteikarte mit Planung (src/srs.ts): `due` ist ein Datum, `interval` in Tagen */
+export interface Card {
+  id: string; deckId: string; front: string; back: string; createdAt: string
+  due: string; interval: number; ease: number; reps: number; lapses: number
+  noteId?: string
+}
 export interface Book { id: string; title: string; author: string; rating: number; status: BookStatus; notes: string }
 export interface DayEntry { id: string; date: string; title: string; brainDump: string; gratitude: string[] }
 export interface EveningEntry { id: string; date: string; title: string; brainDump: string; checks: Record<string, boolean> }
@@ -49,10 +57,12 @@ export interface DB {
   notes: Note[]
   books: Book[]
   fog: FogPage[]
+  decks: Deck[]
+  cards: Card[]
   timetable: string[][]
 }
 
-export type CollectionKey = 'habits' | 'days' | 'evenings' | 'weeks' | 'areas' | 'resources' | 'goals' | 'projects' | 'tasks' | 'notes' | 'books' | 'fog'
+export type CollectionKey = 'habits' | 'days' | 'evenings' | 'weeks' | 'areas' | 'resources' | 'goals' | 'projects' | 'tasks' | 'notes' | 'books' | 'fog' | 'decks' | 'cards'
 
 export const EVENING_CHECKS = [
   'Helle Lichter ausmachen ab 22:00',
@@ -144,6 +154,9 @@ function seed(): DB {
       { id: 'b5', title: 'Key Person of Influence', author: 'Daniel Priestley', rating: 5, status: 'Idee', notes: '' },
     ],
     fog: [{ id: 'f1', title: tr('Was geht mir gerade durch den Kopf?'), content: '', updatedAt: now }],
+    // Leer, denn fehlende Schlüssel in älteren Workspaces werden mit diesen Werten aufgefüllt
+    decks: [],
+    cards: [],
     timetable: Array.from({ length: 10 }, () => ['', '', '', '', '']),
   }
 }

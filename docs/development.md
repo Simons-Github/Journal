@@ -87,7 +87,7 @@ docs/screenshots/     # Images used in the README
 
 ## Claude Code integration (MCP server)
 
-Claude Code can change tasks, projects and goals through chat, with no commit or deploy. The app serves a remote MCP endpoint at `/api/mcp` (Streamable HTTP, stateless). It uses the same rules as `PUT /api/workspace`: version check, a backup before every change (reason "Claude Code: …", restorable under Settings → Data) and never `force`. On a version conflict it reloads and retries.
+Claude Code can change tasks, projects and goals, and add flashcards, through chat, with no commit or deploy. The app serves a remote MCP endpoint at `/api/mcp` (Streamable HTTP, stateless). It uses the same rules as `PUT /api/workspace`: version check, a backup before every change (reason "Claude Code: …", restorable under Settings → Data) and never `force`. On a version conflict it reloads and retries.
 
 1. In the app, open Settings → MCP connection and create a token. It is shown once, inside a ready-made prompt or command.
 2. Paste that command into a terminal:

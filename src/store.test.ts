@@ -88,3 +88,13 @@ describe('normalize', () => {
     expect(d.cycleStart).toBe('2026-01-05')
   })
 })
+
+describe('normalize', () => {
+  it('gives workspaces saved before the quiz feature empty decks and cards', () => {
+    const old = { ...emptyDB() } as Partial<DB>
+    delete old.decks; delete old.cards
+    const d = normalize(old)
+    expect(d.decks).toEqual([])
+    expect(d.cards).toEqual([])
+  })
+})
