@@ -19,7 +19,7 @@ interface Area { id: string; name: string; icon?: string; archived?: boolean }
 interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
 interface Card {
   id: string; deckId: string; front: string; back: string; createdAt: string
-  due: string; interval: number; ease: number; reps: number; lapses: number
+  due: string; interval: number; reps: number; lapses: number
 }
 
 export class OpError extends Error {}
@@ -246,7 +246,7 @@ export function addCards(d: Data, deckId: string, inputs: { front: string; back:
   const added: Card[] = inputs.map(i => {
     const front = i.front.trim(), back = i.back.trim()
     if (!front || !back) throw new OpError('Eine Karte braucht Frage und Antwort')
-    return { id: uid(), deckId, front, back, createdAt: now, due, interval: 0, ease: 2.5, reps: 0, lapses: 0 }
+    return { id: uid(), deckId, front, back, createdAt: now, due, interval: 0, reps: 0, lapses: 0 }
   })
   // Neueste zuerst, wie in der App (add() stellt vorne an)
   return { data: withKey(d, 'cards', [...added, ...list<Card>(d, 'cards')]), result: { added: added.length, deck: deck.name } }
