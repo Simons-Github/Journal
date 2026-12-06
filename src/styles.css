@@ -854,3 +854,5 @@ h1, h2, h3, p { margin: 0; }
 .ai-import-card > .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 160px; }
 .ai-import-card > .btn { padding: 7px 13px; font-size: 13.5px; }
 a.ai-source { text-decoration: none; }
+
+.token-value { display: block; padding: 10px 12px; margin: 6px 0; border-radius: 8px; background: var(--bg-2, rgba(127,127,127,.12)); font-size: 13px; word-break: break-all; user-select: all; }

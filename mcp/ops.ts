@@ -1,0 +1,209 @@
+/**
+ * Reine Funktionen auf dem Workspace-JSON (Format: src/store.tsx). Sie verändern nie das Eingabeobjekt,
+ * sondern liefern den neuen Workspace und ein Ergebnis für Claude zurück. Fehler sind OpError mit
+ * verständlichem Text, den Claude dem Nutzer weitergeben kann.
+ */
+
+export type Data = Record<string, unknown>
+export type Priority = 'Hoch' | 'Mittel' | 'Gering' | ''
+export type ProjectStatus = 'To Do' | 'Doing' | 'Done' | 'On Hold'
+
+export const PRIORITIES = ['Hoch', 'Mittel', 'Gering', ''] as const
+export const PROJECT_STATUSES = ['To Do', 'Doing', 'Done', 'On Hold'] as const
+
+interface Task { id: string; title: string; done: boolean; due?: string; priority: Priority; projectId?: string; createdAt: string; doneAt?: string }
+interface Project { id: string; name: string; status: ProjectStatus; areaId?: string; goalId?: string; archived?: boolean }
+interface Goal { id: string; title: string; areaId?: string; done: boolean; deadline?: string; why: string }
+interface Area { id: string; name: string; icon?: string; archived?: boolean }
+
+export class OpError extends Error {}
+
+export interface Change<R> { data: Data; result: R }
+
+/** Gleiche Form wie `uid()` in der App (src/utils.ts) */
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
+
+const list = <T>(d: Data, key: string): T[] => (Array.isArray(d[key]) ? (d[key] as T[]) : [])
+const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function date(s: string, what: string): string {
+  if (!isDate(s)) throw new OpError(`${what} muss ein gültiges Datum im Format JJJJ-MM-TT sein (erhalten: „${s}“)`)
+  return s
+}
+
+function find<T extends { id: string }>(items: T[], id: string, what: string): T {
+  const hit = items.find(x => x.id === id)
+  if (!hit) throw new OpError(`${what} mit der ID „${id}“ gibt es nicht`)
+  return hit
+}
+
+function requireProject(d: Data, id: string) { return find(list<Project>(d, 'projects'), id, 'Projekt') }
+function requireGoal(d: Data, id: string) { return find(list<Goal>(d, 'goals'), id, 'Ziel') }
+function requireArea(d: Data, id: string) { return find(list<Area>(d, 'areas'), id, 'Bereich') }
+
+const withKey = (d: Data, key: string, items: unknown[]): Data => ({ ...d, [key]: items })
+
+/** Nur gesetzte Felder übernehmen; `null` entfernt ein optionales Feld */
+function patch<T extends object>(target: T, changes: Record<string, unknown>): T {
+  const out = { ...target } as Record<string, unknown>
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === undefined) continue
+    if (v === null) delete out[k]
+    else out[k] = v
+  }
+  return out as T
+}
+
+// ---------- Lesen ----------
+export interface TaskFilter { status?: 'open' | 'done' | 'all'; due?: 'overdue' | 'today' | 'week' | 'none'; projectId?: string; query?: string; limit?: number }
+
+export function listTasks(d: Data, f: TaskFilter) {
+  const projects = list<Project>(d, 'projects')
+  const t0 = today()
+  const week = new Date(); week.setDate(week.getDate() + 7)
+  const weekEnd = `${week.getFullYear()}-${String(week.getMonth() + 1).padStart(2, '0')}-${String(week.getDate()).padStart(2, '0')}`
+  const q = f.query?.toLowerCase().trim()
+  const rows = list<Task>(d, 'tasks').filter(t => {
+    const status = f.status ?? 'open'
+    if (status === 'open' && t.done) return false
+    if (status === 'done' && !t.done) return false
+    if (f.projectId && t.projectId !== f.projectId) return false
+    if (q && !t.title.toLowerCase().includes(q)) return false
+    switch (f.due) {
+      case 'overdue': return !!t.due && t.due < t0 && !t.done
+      case 'today': return t.due === t0
+      case 'week': return !!t.due && t.due >= t0 && t.due <= weekEnd
+      case 'none': return !t.due
+      default: return true
+    }
+  })
+  // Fällige zuerst (aufsteigend), Aufgaben ohne Datum zuletzt
+  rows.sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title))
+  const limit = f.limit ?? 100
+  return {
+    today: t0,
+    total: rows.length,
+    tasks: rows.slice(0, limit).map(t => ({
+      id: t.id, title: t.title, done: t.done, due: t.due ?? null, priority: t.priority,
+      project: t.projectId ? { id: t.projectId, name: projects.find(p => p.id === t.projectId)?.name ?? null } : null,
+    })),
+  }
+}
+
+export function listProjects(d: Data, includeArchived = false) {
+  const tasks = list<Task>(d, 'tasks')
+  return list<Project>(d, 'projects')
+    .filter(p => includeArchived || !p.archived)
+    .map(p => {
+      const own = tasks.filter(t => t.projectId === p.id)
+      return { id: p.id, name: p.name, status: p.status, areaId: p.areaId ?? null, goalId: p.goalId ?? null, archived: !!p.archived, tasksOpen: own.filter(t => !t.done).length, tasksDone: own.filter(t => t.done).length }
+    })
+}
+
+export function listGoals(d: Data, includeDone = false) {
+  const projects = list<Project>(d, 'projects')
+  return list<Goal>(d, 'goals')
+    .filter(g => includeDone || !g.done)
+    .map(g => ({ id: g.id, title: g.title, done: g.done, deadline: g.deadline ?? null, areaId: g.areaId ?? null, why: g.why ?? '', projects: projects.filter(p => p.goalId === g.id && !p.archived).length }))
+}
+
+export function listAreas(d: Data) {
+  return list<Area>(d, 'areas').filter(a => !a.archived).map(a => ({ id: a.id, name: a.name }))
+}
+
+// ---------- Tasks ändern ----------
+export interface NewTask { title: string; due?: string; priority?: Priority; projectId?: string }
+
+export function addTasks(d: Data, inputs: NewTask[]): Change<{ added: { id: string; title: string }[] }> {
+  if (!inputs.length) throw new OpError('Keine Tasks angegeben')
+  const now = new Date().toISOString()
+  const added: Task[] = inputs.map(i => {
+    const title = i.title.trim()
+    if (!title) throw new OpError('Ein Task braucht einen Titel')
+    if (i.projectId) requireProject(d, i.projectId)
+    const t: Task = { id: uid(), title, done: false, priority: i.priority ?? '', createdAt: now }
+    if (i.due) t.due = date(i.due, 'Fälligkeit')
+    if (i.projectId) t.projectId = i.projectId
+    return t
+  })
+  return { data: withKey(d, 'tasks', [...list<Task>(d, 'tasks'), ...added]), result: { added: added.map(t => ({ id: t.id, title: t.title })) } }
+}
+
+export interface TaskPatch { id: string; title?: string; due?: string | null; priority?: Priority; projectId?: string | null; done?: boolean }
+
+export function updateTask(d: Data, p: TaskPatch): Change<{ task: Task }> {
+  const tasks = list<Task>(d, 'tasks')
+  const old = find(tasks, p.id, 'Task')
+  if (p.title !== undefined && !p.title.trim()) throw new OpError('Der Titel darf nicht leer sein')
+  if (p.due) date(p.due, 'Fälligkeit')
+  if (p.projectId) requireProject(d, p.projectId)
+  const changes: Record<string, unknown> = { title: p.title?.trim(), due: p.due, priority: p.priority, projectId: p.projectId }
+  if (p.done !== undefined && p.done !== old.done) {
+    changes.done = p.done
+    // Wie in der App: doneAt wird beim Abhaken gesetzt und beim Zurücknehmen entfernt
+    changes.doneAt = p.done ? new Date().toISOString() : null
+  }
+  const next = patch(old, changes)
+  return { data: withKey(d, 'tasks', tasks.map(t => (t.id === p.id ? next : t))), result: { task: next } }
+}
+
+export function deleteTask(d: Data, id: string): Change<{ deleted: { id: string; title: string } }> {
+  const tasks = list<Task>(d, 'tasks')
+  const old = find(tasks, id, 'Task')
+  return { data: withKey(d, 'tasks', tasks.filter(t => t.id !== id)), result: { deleted: { id, title: old.title } } }
+}
+
+// ---------- Projekte ----------
+export interface NewProject { name: string; status?: ProjectStatus; areaId?: string; goalId?: string }
+
+export function addProject(d: Data, i: NewProject): Change<{ project: Project }> {
+  const name = i.name.trim()
+  if (!name) throw new OpError('Ein Projekt braucht einen Namen')
+  if (i.areaId) requireArea(d, i.areaId)
+  if (i.goalId) requireGoal(d, i.goalId)
+  const project: Project = { id: uid(), name, status: i.status ?? 'To Do' }
+  if (i.areaId) project.areaId = i.areaId
+  if (i.goalId) project.goalId = i.goalId
+  return { data: withKey(d, 'projects', [...list<Project>(d, 'projects'), project]), result: { project } }
+}
+
+export interface ProjectPatch { id: string; name?: string; status?: ProjectStatus; areaId?: string | null; goalId?: string | null; archived?: boolean }
+
+export function updateProject(d: Data, p: ProjectPatch): Change<{ project: Project }> {
+  const projects = list<Project>(d, 'projects')
+  const old = find(projects, p.id, 'Projekt')
+  if (p.name !== undefined && !p.name.trim()) throw new OpError('Der Name darf nicht leer sein')
+  if (p.areaId) requireArea(d, p.areaId)
+  if (p.goalId) requireGoal(d, p.goalId)
+  const next = patch(old, { name: p.name?.trim(), status: p.status, areaId: p.areaId, goalId: p.goalId, archived: p.archived })
+  return { data: withKey(d, 'projects', projects.map(x => (x.id === p.id ? next : x))), result: { project: next } }
+}
+
+// ---------- Ziele ----------
+export interface NewGoal { title: string; areaId?: string; deadline?: string; why?: string }
+
+export function addGoal(d: Data, i: NewGoal): Change<{ goal: Goal }> {
+  const title = i.title.trim()
+  if (!title) throw new OpError('Ein Ziel braucht einen Titel')
+  if (i.areaId) requireArea(d, i.areaId)
+  const goal: Goal = { id: uid(), title, done: false, why: i.why?.trim() ?? '' }
+  if (i.areaId) goal.areaId = i.areaId
+  if (i.deadline) goal.deadline = date(i.deadline, 'Deadline')
+  return { data: withKey(d, 'goals', [...list<Goal>(d, 'goals'), goal]), result: { goal } }
+}
+
+export interface GoalPatch { id: string; title?: string; areaId?: string | null; deadline?: string | null; why?: string; done?: boolean }
+
+export function updateGoal(d: Data, p: GoalPatch): Change<{ goal: Goal }> {
+  const goals = list<Goal>(d, 'goals')
+  const old = find(goals, p.id, 'Ziel')
+  if (p.title !== undefined && !p.title.trim()) throw new OpError('Der Titel darf nicht leer sein')
+  if (p.areaId) requireArea(d, p.areaId)
+  if (p.deadline) date(p.deadline, 'Deadline')
+  const next = patch(old, { title: p.title?.trim(), areaId: p.areaId, deadline: p.deadline, why: p.why, done: p.done })
+  return { data: withKey(d, 'goals', goals.map(g => (g.id === p.id ? next : g))), result: { goal: next } }
+}
