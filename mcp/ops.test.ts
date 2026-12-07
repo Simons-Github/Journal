@@ -143,3 +143,28 @@ describe('card format rules', () => {
       .toThrow(/Karte 2: .*Karte 3: /)
   })
 })
+
+describe('diagrams in cards', () => {
+  const add = (front: string, back: string) => {
+    const deck = addDeck(base(), { name: 'X' })
+    return addCards(deck.data, deck.result.deck.id, [{ front, back }])
+  }
+  const diagram = (code: string) => '```mermaid\n' + code + '\n```'
+
+  it('accepts a diagram after the key answer and beside a question, without counting it as text or lists', () => {
+    const code = 'flowchart LR\n  A["Zeile<br/>zwei"] --> B\n' + '  B --> C\n'.repeat(40)
+    expect(add('Wie läuft es ab?\n\n' + diagram(code), 'In drei Schritten.\n\n' + diagram(code)).result.added).toBe(1)
+  })
+
+  it.each([
+    ['a diagram first', diagram('flowchart LR\n A-->B'), 'Kernaussage'],
+    ['an unclosed block', 'Kurz.\n\n```mermaid\nflowchart LR', 'schließender'],
+    ['an unknown type', 'Kurz.\n\n' + diagram('hallo'), 'Typ'],
+    ['two diagrams', 'Kurz.\n\n' + diagram('pie') + '\n' + diagram('pie'), 'höchstens ein'],
+    ['an image', 'Kurz.\n\n' + diagram('flowchart LR\n A@{ img: "https://x.test/a.png" }'), 'Bilder'],
+    ['an init directive', 'Kurz.\n\n' + diagram('flowchart LR\n%%{init: {}}%%\n A-->B'), 'init'],
+    ['a huge diagram', 'Kurz.\n\n' + diagram('flowchart LR\n' + 'A-->B\n'.repeat(200)), 'länger als'],
+  ])('rejects %s', (_name, back, message) => {
+    expect(() => add('Frage?', back)).toThrow(message)
+  })
+})

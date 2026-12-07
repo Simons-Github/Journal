@@ -160,7 +160,8 @@ export function DeckPage() {
           <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addOne() } }}>
             <label className="field-label">{tr('Frage')}<textarea ref={frontRef} rows={2} value={front} onChange={e => setFront(e.target.value)} /></label>
             <label className="field-label">{tr('Antwort')}<textarea rows={4} value={back} onChange={e => setBack(e.target.value)} placeholder={tr('Kernaussage zuerst. Leerzeile, dann Details als Liste.')} /></label>
-            <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen')}</p>
+            <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen, ```mermaid für Diagramme')}</p>
+            {front.includes('```mermaid') && <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={front} /></div>}
             {back.trim() && <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={back} /></div>}
             <div className="form-actions">
               <span className="muted small">{tr('Mit ⌘/Strg + Enter hinzufügen')}</span>
@@ -311,7 +312,10 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
           <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); saveEdit() } }}>
             <label className="field-label">{tr('Frage')}<textarea rows={2} value={draft.front} autoFocus onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} onChange={e => setDraft({ ...draft, front: e.target.value })} /></label>
             <label className="field-label">{tr('Antwort')}<textarea rows={8} value={draft.back} onChange={e => setDraft({ ...draft, back: e.target.value })} /></label>
-            <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen')}</p>
+            <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen, ```mermaid für Diagramme')}</p>
+            {`${draft.front}\n${draft.back}`.includes('```mermaid') && (
+              <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={draft.front} /><CardText text={draft.back} /></div>
+            )}
             <div className="form-actions">
               <button className="btn" onClick={() => setDraft(null)}>{tr('Abbrechen')}</button>
               <button className="btn primary" disabled={!canSave} onClick={saveEdit}>{tr('Speichern')}</button>

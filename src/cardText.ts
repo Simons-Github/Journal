@@ -1,12 +1,14 @@
 /**
  * Kleine, bewusst begrenzte Markdown-Teilmenge für Karteikarten: Absätze, Zeilenumbrüche, flache Listen
- * („- “ und „1. “), **fett** und `Code`. Alles andere bleibt wörtlich stehen. Es entsteht nie HTML aus dem Text,
+ * („- “ und „1. “), **fett**, `Code` und ```mermaid-Diagramme. Alles andere bleibt wörtlich stehen. Aus dem Text selbst entsteht nie HTML
+ * (Diagramme zeichnet Mermaid im strengen Modus, src/components/Diagram.tsx),
  * denn Karten können auch von einem Agenten (MCP) stammen. Dieselben Regeln prüft mcp/ops.ts beim Anlegen.
  */
 export type Block =
   | { kind: 'p'; lines: string[] }
   | { kind: 'ul'; items: string[] }
   | { kind: 'ol'; items: string[]; start: number }
+  | { kind: 'diagram'; code: string }
 
 export type Inline = { kind: 'text' | 'bold' | 'code'; text: string }
 
@@ -23,7 +25,19 @@ export function parseCardText(text: string): Block[] {
     while (i >= 0 && i < rows.length && !rows[i].trim()) i += dir
     return NUMBER.test(rows[i] ?? '')
   }
+  let skipTo = -1
   for (const [n, line] of rows.entries()) {
+    if (n <= skipTo) continue
+    if (/^\s*```mermaid\s*$/i.test(line)) {
+      const end = rows.findIndex((l, i) => i > n && /^\s*```\s*$/.test(l))
+      // Ohne schließende Zeile bleibt alles als Text stehen
+      if (end > 0) {
+        blocks.push({ kind: 'diagram', code: rows.slice(n + 1, end).join('\n') })
+        open = null
+        skipTo = end
+        continue
+      }
+    }
     const bullet = BULLET.exec(line)
     const num = numbered(n, -1) || numbered(n, 1) ? NUMBER.exec(line) : null
     if (!line.trim()) { open = null; continue }
