@@ -808,4 +808,8 @@ const EN: Record<string, string> = {
   'Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen': 'Formatting: **bold**, `code`, “- ” for bullets, “1. ” for sequences',
   'Vorschau': 'Preview',
   'Karte bearbeiten': 'Edit card',
+  'Markierung entfernen': 'Remove bookmark',
+  'Zum Bearbeiten merken': 'Bookmark to edit later',
+  'Zum Bearbeiten gemerkt': 'Bookmarked for editing',
+  'Gemerkte Karten bearbeiten': 'Edit bookmarked cards',
 }
