@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data } from './ops.js'
+import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data, updateCards } from './ops.js'
 
 const base = (): Data => ({
   name: 'x',
@@ -166,5 +166,36 @@ describe('diagrams in cards', () => {
     ['a huge diagram', 'Kurz.\n\n' + diagram('flowchart LR\n' + 'A-->B\n'.repeat(200)), 'länger als'],
   ])('rejects %s', (_name, back, message) => {
     expect(() => add('Frage?', back)).toThrow(message)
+  })
+})
+
+describe('updating cards', () => {
+  const setup = () => {
+    const deck = addDeck(base(), { name: 'X' })
+    const added = addCards(deck.data, deck.result.deck.id, [{ front: 'a?', back: 'A' }, { front: 'b?', back: 'B' }])
+    const [first, second] = added.data.cards as { id: string }[]
+    const studied = { ...first, due: '2030-01-01', reps: 4, stability: 12.5, flagged: true }
+    return { data: { ...added.data, cards: [studied, second] }, studied, second }
+  }
+
+  it('changes only the text and keeps schedule, order and other cards', () => {
+    const { data, studied, second } = setup()
+    const out = updateCards(data, [{ id: studied.id, back: ' Neu \r\n' }])
+    expect(out.data.cards).toEqual([{ ...studied, back: 'Neu' }, second])
+    expect(out.result.updated).toBe(1)
+  })
+
+  it('changes nothing if one card breaks the rules', () => {
+    const { data, studied, second } = setup()
+    expect(() => updateCards(data, [{ id: studied.id, back: 'gut' }, { id: second.id, back: '- Liste' }])).toThrow(/Keine Karte geändert\. Karte 2: /)
+  })
+
+  it.each([
+    ['an unknown id', [{ id: 'nope', back: 'x' }], 'gibt es nicht'],
+    ['an empty change', [{ id: 'SELF' }], 'weder Frage noch Antwort'],
+    ['the same card twice', [{ id: 'SELF', back: 'x' }, { id: 'SELF', back: 'y' }], 'doppelt'],
+  ])('rejects %s', (_name, patches, message) => {
+    const { data, studied } = setup()
+    expect(() => updateCards(data, patches.map(p => (p.id === 'SELF' ? { ...p, id: studied.id } : p)))).toThrow(message)
   })
 })
