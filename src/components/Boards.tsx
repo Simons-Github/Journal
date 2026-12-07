@@ -1,8 +1,16 @@
-import { Project, STATUSES, goalProgress, projectStats, useStore } from '../store'
+import { Project, STATUSES, goalProgress, projectStats, subjectLink, useStore } from '../store'
 import { fmtDate } from '../utils'
 import { useEditor } from './Editor'
 import { AddRow, Empty, Pill, Progress, statusTone } from './ui'
 import { t } from '../i18n'
+
+/** Verknüpfte Fächer als kleine Schilder; ohne Verknüpfung nichts */
+export function SubjectTags({ kind, id }: { kind: 'goal' | 'project'; id: string }) {
+  const { db } = useStore()
+  const subjects = db.resources.filter(r => { const l = subjectLink(db, r); return l?.kind === kind && l.id === id })
+  if (!subjects.length) return null
+  return <span className="bc-tags">{subjects.map(r => <Pill key={r.id}>{r.icon} {r.name || t('Unbenannt')}</Pill>)}</span>
+}
 
 export function ProjectCard({ p }: { p: Project }) {
   const { db } = useStore()
@@ -18,6 +26,7 @@ export function ProjectCard({ p }: { p: Project }) {
         <Pill tone={statusTone[p.status]}>{p.status}</Pill>
         {area && <Pill>{area.icon} {area.name}</Pill>}
       </div>
+      <SubjectTags kind="project" id={p.id} />
     </button>
   )
 }
@@ -55,7 +64,7 @@ export function ProjectTable({ projects }: { projects: Project[] }) {
             const area = db.areas.find(a => a.id === p.areaId)
             return (
               <tr key={p.id} onClick={() => ed.open('project', p.id)}>
-                <td className="strong">{p.name || t('Unbenannt')}</td>
+                <td className="strong">{p.name || t('Unbenannt')}<SubjectTags kind="project" id={p.id} /></td>
                 <td><Pill tone={statusTone[p.status]}>{p.status}</Pill></td>
                 <td>{area ? `${area.icon} ${area.name}` : ''}</td>
                 <td className="muted">{st.total} Tasks, {st.overdue} Overdue</td>
@@ -89,6 +98,7 @@ export function GoalsByArea({ showDone = false, areaId }: { showDone?: boolean; 
               <div className="bc-title">{goal.title || t('Unbenannt')}</div>
               {goal.deadline && <div className="muted small">{t('bis {date}', { date: fmtDate(goal.deadline) })}</div>}
               <Progress value={goalProgress(db, goal.id)} />
+              <SubjectTags kind="goal" id={goal.id} />
             </button>
           ))}
         </div>

@@ -1,8 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useState } from 'react'
-import { BookStatus, NOTE_TYPES, PRIORITIES, Priority, ProjectStatus, Routine, STATUSES, habitRoutine, newNote, newTask, projectStats, useStore } from '../store'
+import { Link } from 'react-router'
+import { BookStatus, NOTE_TYPES, PRIORITIES, Priority, ProjectStatus, Routine, STATUSES, habitRoutine, newNote, newTask, projectStats, removeSubject, subjectLink, useStore } from '../store'
 import { REVIEW_STEPS, addDays, today, uid } from '../utils'
 import { AutoText, Check, Modal, Progress, Prop, Stars } from './ui'
 import { TaskList } from './TaskList'
+import { dueQueue } from '../srs'
 import { t as tr } from '../i18n'
 
 type Kind = 'task' | 'note' | 'project' | 'goal' | 'book' | 'area' | 'resource' | 'habit'
@@ -57,10 +59,10 @@ function TitleInput({ value, onChange, placeholder }: { value: string; onChange:
   return <input autoFocus={!value} className="modal-title" value={value} placeholder={tr(placeholder)} onChange={e => onChange(e.target.value)} />
 }
 
-function Footer({ onDelete }: { onDelete: () => void }) {
+function Footer({ onDelete, ask = 'Wirklich löschen?' }: { onDelete: () => void; ask?: string }) {
   return (
     <div className="modal-footer">
-      <button className="btn danger ghost" onClick={() => { if (confirm(tr('Wirklich löschen?'))) onDelete() }}>{tr('Löschen')}</button>
+      <button className="btn danger ghost" onClick={() => { if (confirm(tr(ask))) onDelete() }}>{tr('Löschen')}</button>
     </div>
   )
 }
@@ -186,6 +188,7 @@ function ProjectEditor({ id, close }: { id: string; close: () => void }) {
       <h3 className="sub">Tasks</h3>
       <TaskList tasks={db.tasks.filter(t => t.projectId === id)} showProject={false} />
       <button className="add-row" onClick={() => ed.createTask({ projectId: id })}>+ {tr('Neuer Task')}</button>
+      <LinkedSubjects projectId={id} />
       <Footer onDelete={() => { remove('projects', id); close() }} />
     </>
   )
@@ -219,7 +222,34 @@ function GoalEditor({ id, close }: { id: string; close: () => void }) {
         ))}
       </div>
       <button className="add-row" onClick={() => ed.createProject({ goalId: id, areaId: g.areaId })}>+ {tr('Neues Projekt')}</button>
+      <LinkedSubjects goalId={id} />
       <Footer onDelete={() => { remove('goals', id); close() }} />
+    </>
+  )
+}
+
+/** Fächer, die mit diesem Ziel oder Projekt verknüpft sind */
+function LinkedSubjects({ goalId, projectId }: { goalId?: string; projectId?: string }) {
+  const { db } = useStore()
+  const ed = useEditor()
+  const subjects = db.resources.filter(r => { const l = subjectLink(db, r); return l?.kind === (goalId ? 'goal' : 'project') && l.id === (goalId ?? projectId) })
+  if (!subjects.length) return null
+  return (
+    <>
+      <h3 className="sub">{tr('Fächer')}</h3>
+      <div className="list">
+        {subjects.map(r => {
+          const decks = new Set(db.decks.filter(d => d.resourceId === r.id).map(d => d.id))
+          const cards = db.cards.filter(c => decks.has(c.deckId))
+          const due = dueQueue(cards).length
+          return (
+            <button key={r.id} className="list-row" onClick={() => ed.open('resource', r.id)}>
+              <span>{r.icon} {r.name || tr('Unbenannt')}</span>
+              <span className="row-meta small muted">{tr('{n} Karten', { n: cards.length })}{due > 0 && <span className="quiz-due">{tr('{n} fällig', { n: due })}</span>}</span>
+            </button>
+          )
+        })}
+      </div>
     </>
   )
 }
@@ -266,16 +296,38 @@ function AreaEditor({ id, close }: { id: string; close: () => void }) {
 }
 
 function ResourceEditor({ id, close }: { id: string; close: () => void }) {
-  const { db, patch, remove } = useStore()
+  const { db, patch, update } = useStore()
   const r = db.resources.find(x => x.id === id)
   if (!r) return null
   const set = (x: Partial<typeof r>) => patch('resources', id, x)
+  const link = subjectLink(db, r)
+  const goals = db.goals.filter(g => !g.done || g.id === link?.id)
+  const projects = db.projects.filter(p => !p.archived || p.id === link?.id)
+  const decks = db.decks.filter(d => d.resourceId === id)
   return (
     <>
       <div className="modal-title-row"><IconInput value={r.icon} onChange={icon => set({ icon })} />
         <TitleInput value={r.name} onChange={name => set({ name })} placeholder="Neue Resource" /></div>
       <Prop label="Root Area"><AreaSelect value={r.areaId} onChange={areaId => set({ areaId })} /></Prop>
-      <Footer onDelete={() => { remove('resources', id); close() }} />
+      <Prop label={tr('Gehört zu')}>
+        <select value={link ? `${link.kind}:${link.id}` : ''} aria-label={tr('Gehört zu')} onChange={e => {
+          const [kind, target] = e.target.value.split(':')
+          set({ goalId: kind === 'goal' ? target : undefined, projectId: kind === 'project' ? target : undefined })
+        }}>
+          <option value="">{tr('– kein Ziel oder Projekt –')}</option>
+          {goals.length > 0 && <optgroup label={tr('Ziele')}>{goals.map(g => <option key={g.id} value={`goal:${g.id}`}>{g.title || tr('Unbenannt')}</option>)}</optgroup>}
+          {projects.length > 0 && <optgroup label={tr('Projekte')}>{projects.map(p => <option key={p.id} value={`project:${p.id}`}>{p.name || tr('Unbenannt')}</option>)}</optgroup>}
+        </select>
+      </Prop>
+      {decks.length > 0 && (
+        <>
+          <h3 className="sub">{tr('Stapel')}</h3>
+          <div className="list">
+            {decks.map(d => <Link key={d.id} className="list-row" to={`/quiz/${d.id}`} onClick={close}><span>{d.icon} {d.name || tr('Unbenannt')}</span></Link>)}
+          </div>
+        </>
+      )}
+      <Footer ask="Wirklich löschen? Stapel, Karten und Notizen bleiben erhalten." onDelete={() => { update(d => removeSubject(d, id)); close() }} />
     </>
   )
 }

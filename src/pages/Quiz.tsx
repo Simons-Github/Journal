@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Bookmark, Check, Pencil, Play, Trash2 } from 'lucide-react'
-import { Card, Deck, useStore } from '../store'
+import { ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Target, Trash2 } from 'lucide-react'
+import { Card, Deck, Resource, quizSubjects, studyArea, subjectLink, useStore } from '../store'
 import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
 import { AutoText, Empty, PageHeader, Section } from '../components/ui'
 import { CardText } from '../components/CardText'
+import { useEditor } from '../components/Editor'
 import { t as tr } from '../i18n'
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Nochmal', hard: 'Schwer', good: 'Gut', easy: 'Leicht' }
@@ -22,21 +23,70 @@ export default function Quiz() {
   const { db, add } = useStore()
   const nav = useNavigate()
   const [study, setStudy] = useState<string[] | null>(null)
+  const ed = useEditor()
   const t = today()
 
   const decks = db.decks.map(d => {
     const cards = db.cards.filter(c => c.deckId === d.id)
     return { deck: d, total: cards.length, due: dueQueue(cards, t).length }
   })
+  const subjects = quizSubjects(db)
+  /** Stapel, deren Fach es nicht (mehr) gibt, gelten als ohne Fach */
+  const loose = decks.filter(d => !subjects.some(r => r.id === d.deck.resourceId))
   const queue = useMemo(() => studyQueue(db.cards), [db.cards])
   const flagged = db.cards.filter(c => c.flagged)
 
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
 
-  const createDeck = () => {
-    const deck: Deck = { id: uid(), name: '', icon: '🗂️', createdAt: new Date().toISOString() }
+  const createDeck = (resourceId?: string) => {
+    const deck: Deck = { id: uid(), name: '', icon: '🗂️', resourceId, createdAt: new Date().toISOString() }
     add('decks', deck)
     nav(`/quiz/${deck.id}`)
+  }
+  const createSubject = () => {
+    const id = uid()
+    add('resources', { id, name: '', icon: '📘', areaId: studyArea(db)?.id })
+    ed.open('resource', id)
+  }
+
+  const gallery = (items: typeof decks, withAdd: boolean) => (
+    <div className="gallery">
+      {items.map(({ deck, total, due }) => (
+        <Link key={deck.id} to={`/quiz/${deck.id}`} className="gallery-card">
+          <div className="area-icon">{deck.icon}</div>
+          <div className="gc-title">{deck.name || tr('Unbenannt')}</div>
+          <div className="muted small">
+            {tr('{n} Karten', { n: total })}{due > 0 && <> · <span className="quiz-due">{tr('{n} fällig', { n: due })}</span></>}
+          </div>
+        </Link>
+      ))}
+      {withAdd && <button className="gallery-card add-card" onClick={() => createDeck()}>+ {tr('Neuer Stapel')}</button>}
+    </div>
+  )
+
+  const subjectGroup = (r: Resource) => {
+    const own = decks.filter(d => d.deck.resourceId === r.id)
+    const ids = new Set(own.map(d => d.deck.id))
+    const due = studyQueue(db.cards.filter(c => ids.has(c.deckId)))
+    const link = subjectLink(db, r)
+    return (
+      <div key={r.id} className="subject-group">
+        <div className="subject-head">
+          <h3 className="subject-name">{r.icon} {r.name || tr('Unbenannt')}</h3>
+          {link && (
+            <button className="chip subject-link" onClick={() => ed.open(link.kind, link.id)}>
+              {link.kind === 'goal' ? <Target size={13} /> : <FolderKanban size={13} />}<span>{link.title || tr('Unbenannt')}</span>
+            </button>
+          )}
+          <div className="subject-actions">
+            {due.length > 0 && <button className="chip" onClick={() => setStudy(due.map(c => c.id))}><Play size={13} />{tr('Lernen')} ({due.length})</button>}
+            <button className="chip" onClick={() => createDeck(r.id)}>+ {tr('Neuer Stapel')}</button>
+            <button className="icon-btn" aria-label={tr('Fach bearbeiten')} title={tr('Fach bearbeiten')} onClick={() => ed.open('resource', r.id)}><Pencil size={15} /></button>
+          </div>
+        </div>
+        {own.length > 0 && gallery(own, false)}
+      </div>
+    )
   }
 
   return (
@@ -51,23 +101,10 @@ export default function Quiz() {
           : <Empty>{db.cards.length ? 'Für heute bist du durch. Komm morgen wieder.' : 'Lege einen Stapel an und füge Karten hinzu, dann beginnt die Wiederholung.'}</Empty>}
       </Section>
 
-      <Section title="Stapel">
-        <div className="gallery">
-          {decks.map(({ deck, total, due }) => {
-            const subject = db.resources.find(r => r.id === deck.resourceId)
-            return (
-              <Link key={deck.id} to={`/quiz/${deck.id}`} className="gallery-card">
-                <div className="area-icon">{deck.icon}</div>
-                <div className="gc-title">{deck.name || tr('Unbenannt')}</div>
-                {subject && <div className="muted small">{subject.icon} {subject.name}</div>}
-                <div className="muted small">
-                  {tr('{n} Karten', { n: total })}{due > 0 && <> · <span className="quiz-due">{tr('{n} fällig', { n: due })}</span></>}
-                </div>
-              </Link>
-            )
-          })}
-          <button className="gallery-card add-card" onClick={createDeck}>+ {tr('Neuer Stapel')}</button>
-        </div>
+      <Section title="Stapel" actions={<button className="chip" onClick={createSubject}>+ {tr('Neues Fach')}</button>}>
+        {subjects.map(subjectGroup)}
+        {subjects.length > 0 && <div className="subject-head"><h3 className="subject-name muted">{tr('Ohne Fach')}</h3></div>}
+        {gallery(loose, true)}
       </Section>
 
       {flagged.length > 0 && (

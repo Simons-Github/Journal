@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data, updateCards } from './ops.js'
+import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data, updateCards, addSubject, listSubjects, updateDeck, updateSubject } from './ops.js'
 
 const base = (): Data => ({
   name: 'x',
@@ -197,5 +197,38 @@ describe('updating cards', () => {
   ])('rejects %s', (_name, patches, message) => {
     const { data, studied } = setup()
     expect(() => updateCards(data, patches.map(p => (p.id === 'SELF' ? { ...p, id: studied.id } : p)))).toThrow(message)
+  })
+})
+
+describe('subjects', () => {
+  const school = (): Data => ({ ...base(), areas: [{ id: 'a1', name: 'Gesundheit' }, { id: 'a2', name: 'Schule/Studium' }] })
+
+  it('adds a subject to the study area and groups decks under it', () => {
+    const s = addSubject(school(), { name: ' Anatomie ', goalId: 'g1' })
+    expect(s.result.subject).toMatchObject({ name: 'Anatomie', areaId: 'a2', goalId: 'g1' })
+    const deck = addDeck(s.data, { name: 'Knochen', subjectId: s.result.subject.id })
+    expect(listDecks(deck.data)[0].subject).toEqual({ id: s.result.subject.id, name: 'Anatomie' })
+    expect(listSubjects(deck.data)).toEqual([expect.objectContaining({ decks: 1, goalId: 'g1', projectId: null })])
+  })
+
+  it('links a subject to either a goal or a project', () => {
+    const s = addSubject(school(), { name: 'X', goalId: 'g1' })
+    const id = s.result.subject.id
+    const moved = updateSubject(s.data, { id, projectId: 'p1' })
+    expect(moved.result.subject).toMatchObject({ projectId: 'p1' })
+    expect(moved.result.subject).not.toHaveProperty('goalId')
+    expect(updateSubject(moved.data, { id, projectId: null }).result.subject).not.toHaveProperty('projectId')
+    expect(() => updateSubject(s.data, { id, goalId: 'g1', projectId: 'p1' })).toThrow(OpError)
+    expect(() => updateSubject(s.data, { id, goalId: 'nope' })).toThrow('Ziel')
+  })
+
+  it('moves a deck out of a subject without touching its cards', () => {
+    const s = addSubject(school(), { name: 'X' })
+    const deck = addDeck(s.data, { name: 'D', subjectId: s.result.subject.id })
+    const cards = addCards(deck.data, deck.result.deck.id, [{ front: 'F?', back: 'A' }])
+    const out = updateDeck(cards.data, { id: deck.result.deck.id, subjectId: null })
+    expect(out.result.deck).not.toHaveProperty('resourceId')
+    expect(out.data.cards).toBe(cards.data.cards)
+    expect(() => addDeck(s.data, { name: 'D', subjectId: 'nope' })).toThrow('Fach')
   })
 })

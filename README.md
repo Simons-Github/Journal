@@ -60,7 +60,7 @@ The AI features use the user's own API key. Keys are encrypted with AES-256-GCM 
 
 ## Quiz and spaced repetition
 
-Decks and cards live in the same workspace document as everything else. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
+Decks and cards live in the same workspace document as everything else. Decks can be grouped into subjects (the same ones as on the Study page), and a subject can be linked to a goal or a project. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
 
 During a session you can fix a card right there (pencil or `E`) or bookmark it for later (`M`). Bookmarked cards are listed on the Quiz page until you remove the bookmark. Editing a card keeps its schedule.
 
@@ -92,7 +92,7 @@ The app has a remote [MCP](https://modelcontextprotocol.io) endpoint, so you can
 claude mcp add --transport http journal https://journal.berger-labs.com/api/mcp --header "Authorization: Bearer wm_..."
 ```
 
-The tools cover tasks (list, add, update, complete, delete), projects (list, add, update, archive), goals (list, add, update), flashcard decks (list, add deck, list cards, add cards in bulk) and areas (read only). So you can say "make 15 cards on the Krebs cycle" and learn them in the app the same day. Journal entries, habits, notes and account actions are not exposed.
+The tools cover tasks (list, add, update, complete, delete), projects (list, add, update, archive), goals (list, add, update), subjects that group decks and can belong to a goal or project (list, add, update), flashcard decks (list, add, update, list cards, add and update cards in bulk) and areas (read only). So you can say "make 15 cards on the Krebs cycle" and learn them in the app the same day. Journal entries, habits, notes and account actions are not exposed.
 
 I treated this as write access for a program, so it is deliberately narrow:
 

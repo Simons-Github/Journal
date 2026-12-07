@@ -12,7 +12,8 @@ export interface Habit { id: string; name: string; icon: string; kind: 'good' | 
 const EVENING_HABITS = ['Meditieren', 'Lesen', 'Meditate', 'Read']
 export const habitRoutine = (h: Habit): Routine => h.routine ?? (EVENING_HABITS.includes(h.name) ? 'abend' : 'morgen')
 export interface Area { id: string; name: string; icon: string; archived?: boolean }
-export interface Resource { id: string; name: string; icon: string; areaId?: string }
+/** Resource, im Studium und Quiz „Fach“ genannt; höchstens eines von `goalId` und `projectId` ist gesetzt */
+export interface Resource { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string }
 export interface Goal { id: string; title: string; areaId?: string; done: boolean; deadline?: string; why: string }
 export interface Project { id: string; name: string; status: ProjectStatus; areaId?: string; goalId?: string; archived?: boolean }
 export interface Task { id: string; title: string; done: boolean; due?: string; priority: Priority; projectId?: string; createdAt: string; doneAt?: string }
@@ -274,6 +275,31 @@ export function habitRate(db: DB, date: string) {
   if (!good.length) return 0
   const done = (db.habitLog[date] || []).filter(id => good.some(h => h.id === id)).length
   return Math.round((done / good.length) * 100)
+}
+
+// ---------- Fächer ----------
+/** Der Bereich fürs Lernen: „Schule/Studium“, sonst der erste */
+export const studyArea = (db: DB): Area | undefined => db.areas.find(a => /schule|school/.test(a.name.toLowerCase())) || db.areas[0]
+
+/** Das verknüpfte Ziel oder Projekt; Verweise auf Gelöschtes zählen nicht */
+export function subjectLink(db: DB, r: Resource): { kind: 'goal' | 'project'; id: string; title: string } | undefined {
+  const g = db.goals.find(x => x.id === r.goalId)
+  if (g) return { kind: 'goal', id: g.id, title: g.title }
+  const p = db.projects.find(x => x.id === r.projectId)
+  if (p) return { kind: 'project', id: p.id, title: p.name }
+}
+
+/** Im Quiz erscheinen die Fächer des Studienbereichs und jede Resource mit Stapeln oder Verknüpfung */
+export function quizSubjects(db: DB): Resource[] {
+  const area = studyArea(db)
+  const used = new Set(db.decks.map(d => d.resourceId))
+  return db.resources.filter(r => r.areaId === area?.id || used.has(r.id) || subjectLink(db, r))
+}
+
+/** Löscht ein Fach. Stapel, Karten und Notizen bleiben und sind danach ohne Fach. */
+export function removeSubject(d: DB, id: string) {
+  d.resources = d.resources.filter(r => r.id !== id)
+  for (const x of [...d.decks, ...d.notes]) if (x.resourceId === id) delete x.resourceId
 }
 
 export function newTask(p: Partial<Task> = {}): Task {
