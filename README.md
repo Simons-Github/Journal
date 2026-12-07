@@ -62,6 +62,8 @@ The AI features use the user's own API key. Keys are encrypted with AES-256-GCM 
 
 Decks and cards live in the same workspace document as everything else. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
 
+During a session you can fix a card right there (pencil or `E`) or bookmark it for later (`M`). Bookmarked cards are listed on the Quiz page until you remove the bookmark. Editing a card keeps its schedule.
+
 Answers are formatted with a small Markdown subset so they can be read at a glance: the first paragraph is the key answer and is set large, followed by details as a short list. Supported are paragraphs, `- ` and `1. ` lists, `**bold**` and `` `code` ``; anything else is shown as typed and never turned into HTML.
 
 ```

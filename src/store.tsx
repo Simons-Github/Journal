@@ -33,6 +33,8 @@ export interface Card {
   /** Nur noch von der früheren Planung (SM-2) übrig, wird für die Umrechnung gelesen */
   ease?: number
   noteId?: string
+  /** Zum späteren Bearbeiten gemerkt */
+  flagged?: boolean
 }
 export interface Book { id: string; title: string; author: string; rating: number; status: BookStatus; notes: string }
 export interface DayEntry { id: string; date: string; title: string; brainDump: string; gratitude: string[] }

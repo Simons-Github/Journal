@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Check, Pencil, Play, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bookmark, Check, Pencil, Play, Trash2 } from 'lucide-react'
 import { Card, Deck, useStore } from '../store'
 import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
@@ -29,6 +29,7 @@ export default function Quiz() {
     return { deck: d, total: cards.length, due: dueQueue(cards, t).length }
   })
   const queue = useMemo(() => studyQueue(db.cards), [db.cards])
+  const flagged = db.cards.filter(c => c.flagged)
 
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
 
@@ -68,6 +69,17 @@ export default function Quiz() {
           <button className="gallery-card add-card" onClick={createDeck}>+ {tr('Neuer Stapel')}</button>
         </div>
       </Section>
+
+      {flagged.length > 0 && (
+        <Section title="Zum Bearbeiten gemerkt">
+          <div className="card-rows">
+            {flagged.map(c => {
+              const deck = db.decks.find(d => d.id === c.deckId)
+              return <CardRow key={c.id} card={c} context={deck && `${deck.icon} ${deck.name || tr('Unbenannt')}`} />
+            })}
+          </div>
+        </Section>
+      )}
     </>
   )
 }
@@ -82,11 +94,9 @@ export function DeckPage() {
   const [back, setBack] = useState('')
   const [bulk, setBulk] = useState(false)
   const [bulkText, setBulkText] = useState('')
-  const [editing, setEditing] = useState<string | null>(null)
   const frontRef = useRef<HTMLTextAreaElement>(null)
   const deck = db.decks.find(d => d.id === id)
   const cards = db.cards.filter(c => c.deckId === id)
-  const t = today()
 
   if (!deck) return <><PageHeader title="" /><Empty>Diesen Stapel gibt es nicht.</Empty><Link className="link" to="/quiz">{tr('Zurück zum Quiz')}</Link></>
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
@@ -163,32 +173,54 @@ export function DeckPage() {
       <Section title="Karten">
         {cards.length ? (
           <div className="card-rows">
-            {cards.map(c => (
-              <div key={c.id} className="card-row">
-                {editing === c.id || !c.front.trim() || !c.back.trim() ? (
-                  <div className="card-edit">
-                    <AutoText minRows={1} value={c.front} onChange={front => { setEditing(c.id); patch('cards', c.id, { front }) }} placeholder={tr('Frage')} />
-                    <AutoText minRows={3} value={c.back} onChange={back => { setEditing(c.id); patch('cards', c.id, { back }) }} placeholder={tr('Antwort')} />
-                  </div>
-                ) : (
-                  <div className="card-view">
-                    <CardText text={c.front} className="card-question" />
-                    <CardText text={c.back} />
-                  </div>
-                )}
-                <div className="card-row-meta">
-                  <span className={`small ${isDue(c, t) ? 'quiz-due' : 'muted'}`}>{isNew(c) ? tr('Neu') : dueLabel(c.due)}</span>
-                  <button className="icon-btn" aria-label={editing === c.id ? tr('Fertig') : tr('Karte bearbeiten')} onClick={() => setEditing(editing === c.id ? null : c.id)}>
-                    {editing === c.id ? <Check size={15} /> : <Pencil size={15} />}
-                  </button>
-                  <button className="icon-btn" aria-label={tr('Karte löschen')} onClick={() => update(d => { d.cards = d.cards.filter(x => x.id !== c.id) })}><Trash2 size={15} /></button>
-                </div>
-              </div>
-            ))}
+            {cards.map(c => <CardRow key={c.id} card={c} />)}
           </div>
         ) : <Empty>Keine Karten</Empty>}
       </Section>
     </>
+  )
+}
+
+/** Merken fürs spätere Bearbeiten; ein Mausklick gibt den Fokus ab, damit die Tastenkürzel weiter greifen */
+function FlagButton({ card }: { card: Card }) {
+  const { patch } = useStore()
+  const label = card.flagged ? tr('Markierung entfernen') : tr('Zum Bearbeiten merken')
+  return (
+    <button className={`icon-btn flag-btn ${card.flagged ? 'on' : ''}`} aria-label={label} title={label} aria-pressed={!!card.flagged}
+      onClick={e => { if (e.detail) e.currentTarget.blur(); patch('cards', card.id, { flagged: !card.flagged }) }}>
+      <Bookmark size={15} fill={card.flagged ? 'currentColor' : 'none'} />
+    </button>
+  )
+}
+
+/** Eine Karte in einer Liste: formatiert, per Stift bearbeitbar */
+function CardRow({ card: c, context }: { card: Card; context?: string }) {
+  const { patch, update } = useStore()
+  const [editing, setEditing] = useState(false)
+  const open = editing || !c.front.trim() || !c.back.trim()
+  return (
+    <div className="card-row">
+      {open ? (
+        <div className="card-edit">
+          <AutoText minRows={1} value={c.front} onChange={front => { setEditing(true); patch('cards', c.id, { front }) }} placeholder={tr('Frage')} />
+          <AutoText minRows={3} value={c.back} onChange={back => { setEditing(true); patch('cards', c.id, { back }) }} placeholder={tr('Antwort')} />
+        </div>
+      ) : (
+        <div className="card-view">
+          {context && <div className="muted small">{context}</div>}
+          <CardText text={c.front} className="card-question" />
+          <CardText text={c.back} />
+        </div>
+      )}
+      <div className="card-row-meta">
+        <span className={`small ${isDue(c) ? 'quiz-due' : 'muted'}`}>{isNew(c) ? tr('Neu') : dueLabel(c.due)}</span>
+        <FlagButton card={c} />
+        <button className="icon-btn" aria-label={editing ? tr('Fertig') : tr('Karte bearbeiten')} onClick={() => setEditing(!editing)}>
+          {editing ? <Check size={15} /> : <Pencil size={15} />}
+        </button>
+        <button className="icon-btn" aria-label={tr('Karte löschen')} onClick={() => update(d => { d.cards = d.cards.filter(x => x.id !== c.id) })}><Trash2 size={15} /></button>
+      </div>
+    </div>
   )
 }
 
@@ -201,6 +233,8 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   // Zeitpunkt, zu dem die Karte erschien: Vorschau und Ergebnis rechnen damit dasselbe Intervall aus
   const [shown, setShown] = useState(() => new Date())
   const [stats, setStats] = useState({ done: 0, again: 0 })
+  /** Entwurf, solange die aktuelle Karte bearbeitet wird; die Planung bleibt dabei unverändert */
+  const [draft, setDraft] = useState<{ front: string; back: string } | null>(null)
   const total = ids.length
   const card = db.cards.find(c => c.id === queue[0])
   const deck = db.decks.find(d => d.id === card?.deckId)
@@ -216,15 +250,31 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
     setRevealed(false); setAnswer(''); setShown(new Date())
   }
 
-  const state = useRef({ revealed, card, grade })
-  state.current = { revealed, card, grade }
+  const startEdit = () => { if (card) setDraft({ front: card.front, back: card.back }) }
+  const canSave = !!draft?.front.trim() && !!draft.back.trim()
+  const saveEdit = () => {
+    if (!card || !draft || !canSave) return
+    patch('cards', card.id, { front: draft.front.trim(), back: draft.back.trim() })
+    setDraft(null)
+  }
+  const toggleFlag = () => { if (card) patch('cards', card.id, { flagged: !card.flagged }) }
+
+  const state = useRef({ revealed, card, grade, editing: !!draft, startEdit, toggleFlag })
+  state.current = { revealed, card, grade, editing: !!draft, startEdit, toggleFlag }
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       const typing = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
       const s = state.current
+      // Beim Bearbeiten gelten keine Lern-Kürzel, Esc verwirft nur den Entwurf
+      if (s.editing) { if (e.key === 'Escape') setDraft(null); return }
       if (e.key === 'Escape') return onClose()
       if (!s.card) return
+      // Fokussierte Knöpfe reagieren selbst auf Enter und Leertaste
+      if (el instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
+      const plain = !typing && !e.metaKey && !e.ctrlKey && !e.altKey
+      if (plain && e.key.toLowerCase() === 'e') { e.preventDefault(); return s.startEdit() }
+      if (plain && e.key.toLowerCase() === 'm') return s.toggleFlag()
       if (!s.revealed) {
         if ((e.key === ' ' && !typing) || (e.key === 'Enter' && (!typing || e.metaKey || e.ctrlKey))) { e.preventDefault(); setRevealed(true) }
       } else if (!typing && e.key >= '1' && e.key <= '4') s.grade(GRADES[Number(e.key) - 1])
@@ -241,6 +291,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         <h1 className="page-title">{tr('Geschafft')}</h1>
         <p className="lead">{tr('{n} Karten gelernt.', { n: stats.done })}{stats.again > 0 && ' ' + tr('{n} davon brauchten einen zweiten Anlauf.', { n: stats.again })}</p>
         {next && <p className="muted">{tr('Die nächste Karte ist {date} dran.', { date: dueLabel(next) || fmtDate(next) })}</p>}
+        {db.cards.some(c => c.flagged) && <Link className="link" to="/quiz" onClick={onClose}>{tr('Gemerkte Karten bearbeiten')}</Link>}
         <button className="btn primary" onClick={onClose}>{tr('Fertig')}</button>
       </div>
     )
@@ -256,24 +307,42 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
       <div className="study-bar"><span style={{ width: `${(stats.done / total) * 100}%` }} /></div>
 
       <div className="study-card">
-        <div className="study-label">{tr('Frage')}</div>
-        <CardText text={card.front} className="study-question" />
-        {!revealed ? (
-          <>
-            <textarea className="study-answer" rows={3} value={answer} autoFocus placeholder={tr('Deine Antwort (optional) – erst überlegen, dann aufdecken')}
-              onChange={e => setAnswer(e.target.value)} />
-            <button className="btn primary study-reveal" onClick={() => setRevealed(true)}>{tr('Antwort zeigen')} <kbd>⌘↵</kbd></button>
-          </>
-        ) : (
-          <>
-            {answer.trim() && <><div className="study-label">{tr('Deine Antwort')}</div><div className="study-text study-mine">{answer}</div></>}
-            <div className="study-label study-label-answer">{tr('Antwort')}</div>
-            <CardText text={card.back} className="study-back" />
-          </>
-        )}
+        {draft ? (
+          <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); saveEdit() } }}>
+            <label className="field-label">{tr('Frage')}<textarea rows={2} value={draft.front} autoFocus onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} onChange={e => setDraft({ ...draft, front: e.target.value })} /></label>
+            <label className="field-label">{tr('Antwort')}<textarea rows={8} value={draft.back} onChange={e => setDraft({ ...draft, back: e.target.value })} /></label>
+            <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen')}</p>
+            <div className="form-actions">
+              <button className="btn" onClick={() => setDraft(null)}>{tr('Abbrechen')}</button>
+              <button className="btn primary" disabled={!canSave} onClick={saveEdit}>{tr('Speichern')}</button>
+            </div>
+          </div>
+        ) : (<>
+          <div className="study-card-head">
+            <div className="study-label">{tr('Frage')}</div>
+            <div className="study-tools">
+              <FlagButton card={card} />
+              <button className="icon-btn" aria-label={tr('Karte bearbeiten')} title={`${tr('Karte bearbeiten')} (E)`} onClick={startEdit}><Pencil size={15} /></button>
+            </div>
+          </div>
+          <CardText text={card.front} className="study-question" />
+          {!revealed ? (
+            <>
+              <textarea className="study-answer" rows={3} value={answer} autoFocus placeholder={tr('Deine Antwort (optional) – erst überlegen, dann aufdecken')}
+                onChange={e => setAnswer(e.target.value)} />
+              <button className="btn primary study-reveal" onClick={() => setRevealed(true)}>{tr('Antwort zeigen')} <kbd>⌘↵</kbd></button>
+            </>
+          ) : (
+            <>
+              {answer.trim() && <><div className="study-label">{tr('Deine Antwort')}</div><div className="study-text study-mine">{answer}</div></>}
+              <div className="study-label study-label-answer">{tr('Antwort')}</div>
+              <CardText text={card.back} className="study-back" />
+            </>
+          )}
+        </>)}
       </div>
 
-      {revealed && (
+      {revealed && !draft && (
         <div className="grade-row" role="group" aria-label={tr('Wie gut wusstest du es?')}>
           {GRADES.map((g, i) => (
             <button key={g} className={`grade grade-${g}`} onClick={() => grade(g)}>
