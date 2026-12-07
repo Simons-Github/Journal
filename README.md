@@ -15,7 +15,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Tasks with inbox, today, next 7 days, priorities and a drag-and-drop calendar
 - Habit tracker with streaks and a 30-day chart
 - Notes, study notes with review dates and a book list
-- Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition (Again, Hard, Good, Easy), with a due count on Today
+- Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition with FSRS, the scheduler behind Anki, including learning steps in minutes; cards can be generated through MCP
 - Optional AI assistant that searches your notes and suggests tasks, using your own API key
 - Optional AI course import that turns a PDF, web page or YouTube course into a project with dated tasks
 - MCP server: let Claude Code or another agent add and change tasks, projects and goals, or generate flashcards, from chat, without a deploy
@@ -35,6 +35,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 | Database | PostgreSQL (Neon), Prisma 7 |
 | Auth | JWT in an httpOnly cookie, bcrypt, Zod for input validation, hashed personal access tokens for agents |
 | AI | Anthropic SDK, optionally Gemini and the YouTube Data API for course import |
+| Spaced repetition | FSRS 6 via [`ts-fsrs`](https://github.com/open-spaced-repetition/ts-fsrs) |
 | Agents | MCP over Streamable HTTP (`@modelcontextprotocol/sdk`) |
 | Tooling | Vitest, GitHub Actions, Vercel |
 
@@ -56,6 +57,14 @@ Every change is written to `localStorage` right away, so the app works offline a
 I store the workspace as one JSON document per user (up to 4 MB) instead of separate tables for tasks, notes and habits. That keeps sync, export and import simple, and I don't need a migration for every UI change. The downside is that the server can't query inside the data, and conflicts are resolved for the whole workspace, not per entry. To make mistakes recoverable, the server keeps the last 50 versions and takes a snapshot before imports, restores and conflicts.
 
 The AI features use the user's own API key. Keys are encrypted with AES-256-GCM and never sent back to the browser. When the assistant reads a course page from a pasted link, the server only connects to public addresses and checks every redirect, so it can't be used to reach internal services (SSRF).
+
+## Quiz and spaced repetition
+
+Decks and cards live in the same workspace document as everything else. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
+
+Scheduling uses [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) (version 6) through `ts-fsrs`, the same family of algorithms as in Anki and RemNote. For every card it estimates stability (how long you will remember it) and difficulty, and plans the next review for about 90 % recall (`REQUEST_RETENTION` in [`src/srs.ts`](src/srs.ts)). The Anki defaults apply: new cards go through 1 and 10 minute learning steps, forgotten cards through a 10 minute relearning step, then intervals are in days with a little fuzz. The buttons show the next interval, which is the one that is saved. Cards in a learning step return after a few other cards in the same session, and stay due today if you stop early.
+
+Left out on purpose: optimising the FSRS parameters from your own history, which would need a review log (the workspace is capped at 4 MB), and a setting for the target retention.
 
 ## Connect an agent (MCP)
 

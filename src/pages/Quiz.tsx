@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Play, Trash2 } from 'lucide-react'
 import { Card, Deck, useStore } from '../store'
-import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, schedule } from '../srs'
+import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
 import { AutoText, Empty, PageHeader, Section } from '../components/ui'
 import { t as tr } from '../i18n'
@@ -180,6 +180,8 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const [queue, setQueue] = useState(ids)
   const [revealed, setRevealed] = useState(false)
   const [answer, setAnswer] = useState('')
+  // Zeitpunkt, zu dem die Karte erschien: Vorschau und Ergebnis rechnen damit dasselbe Intervall aus
+  const [shown, setShown] = useState(() => new Date())
   const [stats, setStats] = useState({ done: 0, again: 0 })
   const total = ids.length
   const card = db.cards.find(c => c.id === queue[0])
@@ -187,11 +189,13 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
 
   const grade = (g: Grade) => {
     if (!card) return
-    patch('cards', card.id, schedule(card, g))
-    // „Nochmal“ kommt nach ein paar anderen Karten wieder, alles andere ist für heute erledigt
-    setQueue(q => g === 'again' ? [...q.slice(1, 4), card.id, ...q.slice(4)] : q.slice(1))
-    setStats(s => ({ done: s.done + (g === 'again' ? 0 : 1), again: s.again + (g === 'again' ? 1 : 0) }))
-    setRevealed(false); setAnswer('')
+    const { patch: next, learning, minutes } = review(card, g, shown)
+    patch('cards', card.id, next)
+    // Karten in den Lernschritten kommen nach ein paar anderen wieder; alles andere ist für heute erledigt
+    const gap = minutes <= 2 ? 3 : 6
+    setQueue(q => learning ? [...q.slice(1, 1 + gap), card.id, ...q.slice(1 + gap)] : q.slice(1))
+    setStats(s => ({ done: s.done + (learning ? 0 : 1), again: s.again + (g === 'again' ? 1 : 0) }))
+    setRevealed(false); setAnswer(''); setShown(new Date())
   }
 
   const state = useRef({ revealed, card, grade })
@@ -256,7 +260,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
           {GRADES.map((g, i) => (
             <button key={g} className={`grade grade-${g}`} onClick={() => grade(g)}>
               <span className="grade-name">{tr(GRADE_LABEL[g])}</span>
-              <span className="grade-next">{intervalLabel(card, g)}</span>
+              <span className="grade-next">{intervalLabel(card, g, shown)}</span>
               <kbd>{i + 1}</kbd>
             </button>
           ))}

@@ -94,9 +94,9 @@ describe('quiz', () => {
     expect(deck.result.deck).toMatchObject({ name: 'Anatomie', icon: '🗂️' })
     const withCards = addCards(deck.data, deck.result.deck.id, [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }])
     expect(withCards.result).toEqual({ added: 2, deck: 'Anatomie' })
-    const cards = withCards.data.cards as { front: string; due: string; ease: number; reps: number; lapses: number; interval: number }[]
+    const cards = withCards.data.cards as { front: string; due: string; reps: number; lapses: number; interval: number }[]
     expect(cards.map(c => c.front)).toEqual(['Q1', 'Q2'])
-    expect(cards[0]).toMatchObject({ ease: 2.5, reps: 0, lapses: 0, interval: 0 })
+    expect(cards[0]).toMatchObject({ reps: 0, lapses: 0, interval: 0 })
     expect(withCards.data.tasks).toEqual(d.tasks)
     expect(listDecks(withCards.data)).toEqual([expect.objectContaining({ name: 'Anatomie', cards: 2, due: 2 })])
   })

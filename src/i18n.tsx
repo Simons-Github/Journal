@@ -799,6 +799,8 @@ const EN: Record<string, string> = {
   'Gleich': 'Soon',
   '1 Tag': '1 day',
   '{n} Tage': '{n} days',
+  '1 Monat': '1 month',
+  '{n} Min.': '{n} min',
   '{n} Monate': '{n} months',
   '{n} Jahre': '{n} years',
   'Quiz: {n} fällig': 'Quiz: {n} due',
