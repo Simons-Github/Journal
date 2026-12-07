@@ -17,6 +17,8 @@ interface Goal { id: string; title: string; areaId?: string; done: boolean; dead
 interface Area { id: string; name: string; icon?: string; archived?: boolean }
 
 interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
+/** In der App heißt eine Resource im Studium und Quiz „Fach“; höchstens eines von goalId und projectId */
+interface Subject { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string }
 interface Card {
   id: string; deckId: string; front: string; back: string; createdAt: string
   due: string; interval: number; reps: number; lapses: number
@@ -50,6 +52,7 @@ function find<T extends { id: string }>(items: T[], id: string, what: string): T
 function requireProject(d: Data, id: string) { return find(list<Project>(d, 'projects'), id, 'Projekt') }
 function requireGoal(d: Data, id: string) { return find(list<Goal>(d, 'goals'), id, 'Ziel') }
 function requireArea(d: Data, id: string) { return find(list<Area>(d, 'areas'), id, 'Bereich') }
+function requireSubject(d: Data, id: string) { return find(list<Subject>(d, 'resources'), id, 'Fach') }
 
 const withKey = (d: Data, key: string, items: unknown[]): Data => ({ ...d, [key]: items })
 
@@ -214,13 +217,53 @@ export function updateGoal(d: Data, p: GoalPatch): Change<{ goal: Goal }> {
   return { data: withKey(d, 'goals', goals.map(g => (g.id === p.id ? next : g))), result: { goal: next } }
 }
 
+// ---------- Fächer ----------
+export function listSubjects(d: Data) {
+  const decks = list<Deck>(d, 'decks')
+  return list<Subject>(d, 'resources').map(r => ({ id: r.id, name: r.name, icon: r.icon, areaId: r.areaId ?? null, goalId: r.goalId ?? null, projectId: r.projectId ?? null, decks: decks.filter(k => k.resourceId === r.id).length }))
+}
+
+export interface SubjectLinkInput { goalId?: string | null; projectId?: string | null }
+
+/** Ein Fach gehört zu höchstens einem Ziel oder Projekt: Wer das eine setzt, entfernt das andere */
+function subjectLinks(d: Data, i: SubjectLinkInput): SubjectLinkInput {
+  if (i.goalId && i.projectId) throw new OpError('Ein Fach kann nur mit einem Ziel oder einem Projekt verknüpft werden, nicht mit beidem')
+  if (i.goalId) { requireGoal(d, i.goalId); return { goalId: i.goalId, projectId: null } }
+  if (i.projectId) { requireProject(d, i.projectId); return { projectId: i.projectId, goalId: null } }
+  return { goalId: i.goalId, projectId: i.projectId }
+}
+
+export interface NewSubject { name: string; icon?: string; areaId?: string; goalId?: string; projectId?: string }
+
+export function addSubject(d: Data, i: NewSubject): Change<{ subject: Subject }> {
+  const name = i.name.trim()
+  if (!name) throw new OpError('Ein Fach braucht einen Namen')
+  if (i.areaId) requireArea(d, i.areaId)
+  // Ohne Angabe in den Studienbereich, wie beim Anlegen in der App (studyArea in src/store.tsx)
+  const areas = list<Area>(d, 'areas')
+  const areaId = i.areaId ?? (areas.find(a => /schule|school/.test(a.name.toLowerCase())) ?? areas[0])?.id
+  const subject = patch<Subject>({ id: uid(), name, icon: i.icon?.trim() || '📘' }, { areaId, ...subjectLinks(d, i) })
+  return { data: withKey(d, 'resources', [...list<Subject>(d, 'resources'), subject]), result: { subject } }
+}
+
+export interface SubjectPatch extends SubjectLinkInput { id: string; name?: string; icon?: string }
+
+export function updateSubject(d: Data, p: SubjectPatch): Change<{ subject: Subject }> {
+  const old = requireSubject(d, p.id)
+  if (p.name !== undefined && !p.name.trim()) throw new OpError('Der Name darf nicht leer sein')
+  const next = patch(old, { name: p.name?.trim(), icon: p.icon?.trim() || undefined, ...subjectLinks(d, p) })
+  return { data: withKey(d, 'resources', list<Subject>(d, 'resources').map(r => (r.id === p.id ? next : r))), result: { subject: next } }
+}
+
 // ---------- Quiz ----------
 export function listDecks(d: Data) {
   const cards = list<Card>(d, 'cards')
   const t0 = today()
+  const subjects = list<Subject>(d, 'resources')
   return list<Deck>(d, 'decks').map(k => {
     const own = cards.filter(c => c.deckId === k.id)
-    return { id: k.id, name: k.name, icon: k.icon, cards: own.length, due: own.filter(c => c.due <= t0).length }
+    const s = subjects.find(r => r.id === k.resourceId)
+    return { id: k.id, name: k.name, icon: k.icon, subject: s ? { id: s.id, name: s.name } : null, cards: own.length, due: own.filter(c => c.due <= t0).length }
   })
 }
 
@@ -230,11 +273,22 @@ export function listCards(d: Data, deckId: string, limit = 200) {
   return { deck: { id: deck.id, name: deck.name }, total: own.length, cards: own.slice(0, limit).map(c => ({ id: c.id, front: c.front, back: c.back, due: c.due })) }
 }
 
-export function addDeck(d: Data, i: { name: string; icon?: string }): Change<{ deck: Deck }> {
+export function addDeck(d: Data, i: { name: string; icon?: string; subjectId?: string }): Change<{ deck: Deck }> {
   const name = i.name.trim()
   if (!name) throw new OpError('Ein Stapel braucht einen Namen')
+  if (i.subjectId) requireSubject(d, i.subjectId)
   const deck: Deck = { id: uid(), name, icon: i.icon?.trim() || '🗂️', createdAt: new Date().toISOString() }
+  if (i.subjectId) deck.resourceId = i.subjectId
   return { data: withKey(d, 'decks', [...list<Deck>(d, 'decks'), deck]), result: { deck } }
+}
+
+export function updateDeck(d: Data, p: { id: string; name?: string; icon?: string; subjectId?: string | null }): Change<{ deck: Deck }> {
+  const decks = list<Deck>(d, 'decks')
+  const old = find(decks, p.id, 'Stapel')
+  if (p.name !== undefined && !p.name.trim()) throw new OpError('Der Name darf nicht leer sein')
+  if (p.subjectId) requireSubject(d, p.subjectId)
+  const next = patch(old, { name: p.name?.trim(), icon: p.icon?.trim() || undefined, resourceId: p.subjectId })
+  return { data: withKey(d, 'decks', decks.map(k => (k.id === p.id ? next : k))), result: { deck: next } }
 }
 
 /** Format-Regeln für Karten, die ein Agent anlegt. Die App zeigt dieselbe Teilmenge an (src/cardText.ts). */

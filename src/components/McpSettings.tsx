@@ -164,7 +164,7 @@ export function McpSettings() {
           </div>
         ))}
       </div>
-      <p className="hint small mcp-foot">{t('Ein Token kann Tasks, Projekte, Ziele und Karteikarten ändern. Jede Änderung legt vorher eine Sicherung an. KI-Keys und dein Konto bleiben tabu.')}</p>
+      <p className="hint small mcp-foot">{t('Ein Token kann Tasks, Projekte, Ziele, Fächer und Karteikarten ändern. Jede Änderung legt vorher eine Sicherung an. KI-Keys und dein Konto bleiben tabu.')}</p>
     </div>
   )
 }

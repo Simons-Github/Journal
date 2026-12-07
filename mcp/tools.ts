@@ -9,7 +9,7 @@ export interface Backend {
   mutate<R>(label: string, fn: (d: ops.Data) => ops.Change<R>): Promise<R>
 }
 
-/** Die Werkzeuge für Claude: Tasks, Projekte, Ziele und Karteikarten */
+/** Die Werkzeuge für Claude: Tasks, Projekte, Ziele, Fächer und Karteikarten */
 export function registerTools(s: McpServer, backend: Backend) {
   const date = z.string().describe('Datum im Format JJJJ-MM-TT')
   const priority = z.enum(ops.PRIORITIES).describe('Priorität: Hoch, Mittel, Gering oder leer')
@@ -100,7 +100,7 @@ export function registerTools(s: McpServer, backend: Backend) {
   }, () => run(() => backend.read(ops.listAreas)))
 
   s.registerTool('list_decks', {
-    description: 'Listet Karteikarten-Stapel mit Anzahl der Karten und der heute fälligen.',
+    description: 'Listet Karteikarten-Stapel mit Fach, Anzahl der Karten und der heute fälligen.',
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, () => run(() => backend.read(ops.listDecks)))
@@ -113,8 +113,29 @@ export function registerTools(s: McpServer, backend: Backend) {
 
   s.registerTool('add_deck', {
     description: 'Legt einen Karteikarten-Stapel an. Danach mit add_cards füllen.',
-    inputSchema: { name: z.string(), icon: z.string().optional().describe('Ein Emoji') },
+    inputSchema: { name: z.string(), icon: z.string().optional().describe('Ein Emoji'), subjectId: z.string().optional().describe('ID des Fachs (aus list_subjects)') },
   }, args => run(() => backend.mutate('Stapel angelegt', d => ops.addDeck(d, args))))
+
+  s.registerTool('update_deck', {
+    description: 'Ändert Name, Symbol oder Fach eines Stapels; subjectId=null nimmt ihn aus dem Fach. Die Karten bleiben unverändert.',
+    inputSchema: { id: id('Stapels'), name: z.string().optional(), icon: z.string().optional().describe('Ein Emoji'), subjectId: z.string().nullable().optional() },
+  }, args => run(() => backend.mutate('Stapel geändert', d => ops.updateDeck(d, args))))
+
+  s.registerTool('list_subjects', {
+    description: 'Listet die Fächer (in der App auch „Resources“), die mehrere Stapel zusammenfassen, mit verknüpftem Ziel oder Projekt.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, () => run(() => backend.read(ops.listSubjects)))
+
+  s.registerTool('add_subject', {
+    description: 'Legt ein Fach an, optional mit Ziel ODER Projekt. Vorher list_subjects prüfen, um Dubletten zu vermeiden.',
+    inputSchema: { name: z.string(), icon: z.string().optional().describe('Ein Emoji'), areaId: z.string().optional().describe('Standard: Studienbereich'), goalId: z.string().optional(), projectId: z.string().optional() },
+  }, args => run(() => backend.mutate('Fach angelegt', d => ops.addSubject(d, args))))
+
+  s.registerTool('update_subject', {
+    description: 'Ändert Name, Symbol oder Verknüpfung eines Fachs. goalId ersetzt ein verknüpftes Projekt und umgekehrt; null entfernt die Verknüpfung.',
+    inputSchema: { id: id('Fachs'), name: z.string().optional(), icon: z.string().optional().describe('Ein Emoji'), goalId: z.string().nullable().optional(), projectId: z.string().nullable().optional() },
+  }, args => run(() => backend.mutate('Fach geändert', d => ops.updateSubject(d, args))))
 
   const cardFront = z.string().max(ops.CARD_LIMITS.front + ops.CARD_LIMITS.diagram + 20).describe('Eine eindeutige Frage')
   const cardBack = z.string().max(ops.CARD_LIMITS.back + ops.CARD_LIMITS.diagram + 20).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)')

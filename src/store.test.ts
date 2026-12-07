@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyDB, goalProgress, habitRate, newTask, normalize, projectStats, type DB, type Project } from './store'
+import { emptyDB, goalProgress, habitRate, newTask, normalize, projectStats, quizSubjects, removeSubject, subjectLink, type DB, type Project } from './store'
 
 const project = (id: string, p: Partial<Project> = {}): Project => ({ id, name: id, status: 'Doing', ...p })
 
@@ -96,5 +96,35 @@ describe('normalize', () => {
     const d = normalize(old)
     expect(d.decks).toEqual([])
     expect(d.cards).toEqual([])
+  })
+})
+
+describe('subjects', () => {
+  const areas = [{ id: 'health', name: 'Gesundheit', icon: '🍏' }, { id: 'school', name: 'Schule/Studium', icon: '🎓' }]
+  const subject = (id: string, p = {}) => ({ id, name: id, icon: '📘', ...p })
+  const deck = (id: string, resourceId?: string) => ({ id, name: id, icon: '🗂️', createdAt: 'x', resourceId })
+
+  it('shows study subjects and any resource with decks or a link in the quiz', () => {
+    const d = db({
+      areas,
+      goals: [{ id: 'g', title: 'Klausur', done: false, why: '' }],
+      resources: [subject('study', { areaId: 'school' }), subject('decked'), subject('linked', { goalId: 'g' }), subject('hobby', { areaId: 'health' }), subject('stale', { goalId: 'deleted' })],
+      decks: [deck('k', 'decked')],
+    })
+    expect(quizSubjects(d).map(r => r.id)).toEqual(['study', 'decked', 'linked'])
+    expect(subjectLink(d, d.resources[2])).toEqual({ kind: 'goal', id: 'g', title: 'Klausur' })
+    expect(subjectLink(d, d.resources[4])).toBeUndefined()
+  })
+
+  it('keeps decks and cards when a subject is deleted', () => {
+    const d = db({
+      resources: [subject('s')],
+      decks: [deck('k', 's'), deck('other', 'o')],
+      cards: [{ id: 'c', deckId: 'k', front: 'F', back: 'A', createdAt: 'x', due: '2026-06-10', interval: 0, reps: 0, lapses: 0 }],
+    })
+    removeSubject(d, 's')
+    expect(d.resources).toEqual([])
+    expect(d.decks.map(k => k.resourceId)).toEqual([undefined, 'o'])
+    expect(d.cards).toHaveLength(1)
   })
 })
