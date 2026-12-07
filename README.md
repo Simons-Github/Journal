@@ -62,6 +62,17 @@ The AI features use the user's own API key. Keys are encrypted with AES-256-GCM 
 
 Decks and cards live in the same workspace document as everything else. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
 
+Answers are formatted with a small Markdown subset so they can be read at a glance: the first paragraph is the key answer and is set large, followed by details as a short list. Supported are paragraphs, `- ` and `1. ` lists, `**bold**` and `` `code` ``; anything else is shown as typed and never turned into HTML.
+
+```
+In the **matrix** of the mitochondria.
+
+- Substrate: acetyl-CoA
+- Per turn: 3 NADH, 1 FADH₂, 1 GTP
+```
+
+Cards created through MCP have to follow this: key answer first, at most 7 flat list items, no HTML, headings or tables, at most 200 characters for the question and 600 for the answer. `add_cards` rejects the whole batch and names each broken card, so the agent can fix it in one go.
+
 Scheduling uses [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) (version 6) through `ts-fsrs`, the same family of algorithms as in Anki and RemNote. For every card it estimates stability (how long you will remember it) and difficulty, and plans the next review for about 90 % recall (`REQUEST_RETENTION` in [`src/srs.ts`](src/srs.ts)). The Anki defaults apply: new cards go through 1 and 10 minute learning steps, forgotten cards through a 10 minute relearning step, then intervals are in days with a little fuzz. The buttons show the next interval, which is the one that is saved. Cards in a learning step return after a few other cards in the same session, and stay due today if you stop early.
 
 Left out on purpose: optimising the FSRS parameters from your own history, which would need a review log (the workspace is capped at 4 MB), and a setting for the target retention.

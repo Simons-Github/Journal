@@ -776,7 +776,6 @@ const EN: Record<string, string> = {
   'Karten sind heute dran.': 'cards are due today.',
   'Einzeln': 'One by one',
   'Mehrere einfügen': 'Paste several',
-  'Eine Karte pro Zeile, Frage und Antwort getrennt durch „::“ oder einen Tabulator.': 'One card per line, question and answer separated by “::” or a tab.',
   '{n} Karten hinzufügen': 'Add {n} cards',
   'Frage': 'Question',
   'Antwort': 'Answer',
@@ -804,4 +803,9 @@ const EN: Record<string, string> = {
   '{n} Monate': '{n} months',
   '{n} Jahre': '{n} years',
   'Quiz: {n} fällig': 'Quiz: {n} due',
+  'Eine Karte pro Zeile, Frage und Antwort getrennt durch „::“ oder einen Tabulator. <br> macht einen Zeilenumbruch.': 'One card per line, question and answer separated by “::” or a tab. <br> adds a line break.',
+  'Kernaussage zuerst. Leerzeile, dann Details als Liste.': 'Key answer first. Blank line, then details as a list.',
+  'Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen': 'Formatting: **bold**, `code`, “- ” for bullets, “1. ” for sequences',
+  'Vorschau': 'Preview',
+  'Karte bearbeiten': 'Edit card',
 }

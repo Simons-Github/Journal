@@ -117,10 +117,24 @@ export function registerTools(s: McpServer, backend: Backend) {
   }, args => run(() => backend.mutate('Stapel angelegt', d => ops.addDeck(d, args))))
 
   s.registerTool('add_cards', {
-    description: 'Fügt einem Stapel Karteikarten hinzu (Frage vorne, Antwort hinten). Gute Karten fragen genau eine Sache ab, mit kurzer, überprüfbarer Antwort. Mehrere Karten bitte in einem Aufruf anlegen. Die Karten sind sofort zum Lernen fällig.',
+    description: `Fügt einem Stapel Karteikarten hinzu. Die Karten sind sofort zum Lernen fällig; mehrere in einem Aufruf anlegen.
+
+Regeln für gute, gut lesbare Karten (Verstöße gegen Länge und Format werden abgelehnt):
+1. Eine Karte fragt genau eine Sache ab. Aufzählungen und Mengen lieber auf mehrere Karten aufteilen.
+2. Die Frage ist eindeutig und ohne Kontext verständlich.
+3. Die Antwort beginnt mit der Kernaussage in einem kurzen Satz oder Begriff (die liest der Lernende zum Vergleichen).
+4. Optional danach eine Leerzeile und Details: höchstens ${ops.CARD_LIMITS.listItems} flache Punkte mit „- “ (Reihenfolgen mit „1. “), jeder Punkt kurz. Ein Merksatz oder Beispiel in einem eigenen kurzen Absatz.
+5. Nur den Schlüsselbegriff **fett**; Formeln, Befehle und Code in \`Backticks\`. Kein HTML, keine Überschriften, Tabellen oder verschachtelten Listen.
+
+Beispiel
+front: Wo läuft der Citratzyklus ab?
+back: In der **Matrix** der Mitochondrien.\n\n- Substrat: Acetyl-CoA\n- Ausbeute je Runde: 3 NADH, 1 FADH₂, 1 GTP`,
     inputSchema: {
       deckId: id('Stapels'),
-      cards: z.array(z.object({ front: z.string().describe('Frage'), back: z.string().describe('Antwort') })).min(1).max(100),
+      cards: z.array(z.object({
+        front: z.string().max(ops.CARD_LIMITS.front).describe('Eine eindeutige Frage'),
+        back: z.string().max(ops.CARD_LIMITS.back).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)'),
+      })).min(1).max(100),
     },
   }, ({ deckId, cards }) => run(() => backend.mutate(`${cards.length} Karte(n) angelegt`, d => ops.addCards(d, deckId, cards))))
 }

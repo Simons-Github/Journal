@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Play, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Pencil, Play, Trash2 } from 'lucide-react'
 import { Card, Deck, useStore } from '../store'
 import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
 import { AutoText, Empty, PageHeader, Section } from '../components/ui'
+import { CardText } from '../components/CardText'
 import { t as tr } from '../i18n'
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Nochmal', hard: 'Schwer', good: 'Gut', easy: 'Leicht' }
@@ -81,6 +82,7 @@ export function DeckPage() {
   const [back, setBack] = useState('')
   const [bulk, setBulk] = useState(false)
   const [bulkText, setBulkText] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
   const frontRef = useRef<HTMLTextAreaElement>(null)
   const deck = db.decks.find(d => d.id === id)
   const cards = db.cards.filter(c => c.deckId === id)
@@ -96,11 +98,13 @@ export function DeckPage() {
     setFront(''); setBack('')
     frontRef.current?.focus()
   }
-  /** Eine Karte pro Zeile: „Frage :: Antwort“ (auch Tab oder „ - “ als Trenner, wie beim Export aus Anki oder Tabellen) */
+  /** Eine Karte pro Zeile: „Frage :: Antwort“ (auch Tab als Trenner, wie beim Export aus Anki oder Tabellen) */
   const parsed = bulkText.split('\n').map(l => l.split(/ :: |\t|::/)).filter(p => p.length >= 2 && p[0].trim() && p.slice(1).join(' ').trim())
+  /** „<br>“ wird zum Zeilenumbruch (so exportiert auch Anki mehrzeilige Felder) */
+  const lines = (s: string) => s.replace(/<br\s*\/?>/gi, '\n').trim()
   const addBulk = () => {
     if (!parsed.length) return
-    update(d => { d.cards.unshift(...parsed.map(p => newCard(deck.id, p[0].trim(), p.slice(1).join(' :: ').trim()))) })
+    update(d => { d.cards.unshift(...parsed.map(p => newCard(deck.id, lines(p[0]), lines(p.slice(1).join(' :: '))))) })
     setBulkText(''); setBulk(false)
   }
   const removeDeck = () => {
@@ -136,7 +140,7 @@ export function DeckPage() {
       <Section title="Neue Karte" actions={<button className="chip" onClick={() => setBulk(b => !b)}>{bulk ? tr('Einzeln') : tr('Mehrere einfügen')}</button>}>
         {bulk ? (
           <div className="card-form">
-            <p className="hint">{tr('Eine Karte pro Zeile, Frage und Antwort getrennt durch „::“ oder einen Tabulator.')}</p>
+            <p className="hint">{tr('Eine Karte pro Zeile, Frage und Antwort getrennt durch „::“ oder einen Tabulator. <br> macht einen Zeilenumbruch.')}</p>
             <textarea rows={6} value={bulkText} placeholder={'Hauptstadt von Frankreich :: Paris\nZellorganelle der Atmung :: Mitochondrium'} onChange={e => setBulkText(e.target.value)} />
             <div className="form-actions">
               <button className="btn primary" disabled={!parsed.length} onClick={addBulk}>{tr('{n} Karten hinzufügen', { n: parsed.length })}</button>
@@ -145,7 +149,9 @@ export function DeckPage() {
         ) : (
           <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addOne() } }}>
             <label className="field-label">{tr('Frage')}<textarea ref={frontRef} rows={2} value={front} onChange={e => setFront(e.target.value)} /></label>
-            <label className="field-label">{tr('Antwort')}<textarea rows={2} value={back} onChange={e => setBack(e.target.value)} /></label>
+            <label className="field-label">{tr('Antwort')}<textarea rows={4} value={back} onChange={e => setBack(e.target.value)} placeholder={tr('Kernaussage zuerst. Leerzeile, dann Details als Liste.')} /></label>
+            <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen')}</p>
+            {back.trim() && <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={back} /></div>}
             <div className="form-actions">
               <span className="muted small">{tr('Mit ⌘/Strg + Enter hinzufügen')}</span>
               <button className="btn primary" disabled={!front.trim() || !back.trim()} onClick={addOne}>{tr('Karte hinzufügen')}</button>
@@ -159,10 +165,22 @@ export function DeckPage() {
           <div className="card-rows">
             {cards.map(c => (
               <div key={c.id} className="card-row">
-                <AutoText minRows={1} value={c.front} onChange={front => patch('cards', c.id, { front })} placeholder={tr('Frage')} />
-                <AutoText minRows={1} value={c.back} onChange={back => patch('cards', c.id, { back })} placeholder={tr('Antwort')} />
+                {editing === c.id || !c.front.trim() || !c.back.trim() ? (
+                  <div className="card-edit">
+                    <AutoText minRows={1} value={c.front} onChange={front => { setEditing(c.id); patch('cards', c.id, { front }) }} placeholder={tr('Frage')} />
+                    <AutoText minRows={3} value={c.back} onChange={back => { setEditing(c.id); patch('cards', c.id, { back }) }} placeholder={tr('Antwort')} />
+                  </div>
+                ) : (
+                  <div className="card-view">
+                    <CardText text={c.front} className="card-question" />
+                    <CardText text={c.back} />
+                  </div>
+                )}
                 <div className="card-row-meta">
                   <span className={`small ${isDue(c, t) ? 'quiz-due' : 'muted'}`}>{isNew(c) ? tr('Neu') : dueLabel(c.due)}</span>
+                  <button className="icon-btn" aria-label={editing === c.id ? tr('Fertig') : tr('Karte bearbeiten')} onClick={() => setEditing(editing === c.id ? null : c.id)}>
+                    {editing === c.id ? <Check size={15} /> : <Pencil size={15} />}
+                  </button>
                   <button className="icon-btn" aria-label={tr('Karte löschen')} onClick={() => update(d => { d.cards = d.cards.filter(x => x.id !== c.id) })}><Trash2 size={15} /></button>
                 </div>
               </div>
@@ -239,7 +257,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
 
       <div className="study-card">
         <div className="study-label">{tr('Frage')}</div>
-        <div className="study-text">{card.front}</div>
+        <CardText text={card.front} className="study-question" />
         {!revealed ? (
           <>
             <textarea className="study-answer" rows={3} value={answer} autoFocus placeholder={tr('Deine Antwort (optional) – erst überlegen, dann aufdecken')}
@@ -249,8 +267,8 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         ) : (
           <>
             {answer.trim() && <><div className="study-label">{tr('Deine Antwort')}</div><div className="study-text study-mine">{answer}</div></>}
-            <div className="study-label">{tr('Antwort')}</div>
-            <div className="study-text study-back">{card.back}</div>
+            <div className="study-label study-label-answer">{tr('Antwort')}</div>
+            <CardText text={card.back} className="study-back" />
           </>
         )}
       </div>
