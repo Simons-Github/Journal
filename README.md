@@ -73,6 +73,8 @@ In the **matrix** of the mitochondria.
 - Per turn: 3 NADH, 1 FADH₂, 1 GTP
 ```
 
+Questions and answers can also contain a [Mermaid](https://mermaid.js.org) diagram in a ```` ```mermaid ```` block (flowcharts, sequence, state, class and so on). The library is loaded only when a card needs it and runs in strict mode; images are not drawn, and a diagram with a syntax error shows its source. Pasting several cards at once stays one card per line, so it cannot carry diagrams.
+
 Cards created through MCP have to follow this: key answer first, at most 7 flat list items, no HTML, headings or tables, at most 200 characters for the question and 600 for the answer. `add_cards` rejects the whole batch and names each broken card, so the agent can fix it in one go.
 
 Scheduling uses [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) (version 6) through `ts-fsrs`, the same family of algorithms as in Anki and RemNote. For every card it estimates stability (how long you will remember it) and difficulty, and plans the next review for about 90 % recall (`REQUEST_RETENTION` in [`src/srs.ts`](src/srs.ts)). The Anki defaults apply: new cards go through 1 and 10 minute learning steps, forgotten cards through a 10 minute relearning step, then intervals are in days with a little fuzz. The buttons show the next interval, which is the one that is saved. Cards in a learning step return after a few other cards in the same session, and stay due today if you stop early.

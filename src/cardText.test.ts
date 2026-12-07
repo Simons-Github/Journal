@@ -42,3 +42,17 @@ describe('parseInline', () => {
     expect(parseInline('`a ** b **`')).toEqual([{ kind: 'code', text: 'a ** b **' }])
   })
 })
+
+describe('diagrams', () => {
+  it('keeps a mermaid block verbatim between text', () => {
+    expect(parseCardText('Kern.\n\n```mermaid\nflowchart LR\n  A --> B\n\n  1. x\n```\n- Punkt')).toEqual([
+      { kind: 'p', lines: ['Kern.'] },
+      { kind: 'diagram', code: 'flowchart LR\n  A --> B\n\n  1. x' },
+      { kind: 'ul', items: ['Punkt'] },
+    ])
+  })
+
+  it('leaves an unclosed block as text', () => {
+    expect(parseCardText('```mermaid\nflowchart LR')).toEqual([{ kind: 'p', lines: ['```mermaid', 'flowchart LR'] }])
+  })
+})

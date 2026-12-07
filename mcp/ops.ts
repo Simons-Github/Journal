@@ -238,7 +238,7 @@ export function addDeck(d: Data, i: { name: string; icon?: string }): Change<{ d
 }
 
 /** Format-Regeln für Karten, die ein Agent anlegt. Die App zeigt dieselbe Teilmenge an (src/cardText.ts). */
-export const CARD_LIMITS = { front: 200, back: 600, core: 200, listItems: 7 }
+export const CARD_LIMITS = { front: 200, back: 600, core: 200, listItems: 7, diagram: 800 }
 const BULLET_LINE = /^\s*[-•*]\s+/
 const NUMBER_LINE = /^\s*\d{1,3}[.)]\s+/
 
@@ -252,9 +252,29 @@ function listLines(rows: string[]): boolean[] {
   return out
 }
 
-function cardProblems(front: string, back: string): string[] {
-  if (!front || !back) return ['braucht Frage und Antwort']
+const DIAGRAM_TYPES = /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|mindmap|timeline|gantt|pie)\b/
+
+/** Trennt ```mermaid-Blöcke vom Text und prüft sie. Ob die Syntax stimmt, zeigt erst die App. */
+function splitDiagrams(text: string, side: string, out: string[]): string {
+  const codes: string[] = []
+  const rest = text.replace(/^[ \t]*```mermaid[ \t]*\n([\s\S]*?)^[ \t]*```[ \t]*$/gim, (_, code: string) => { codes.push(code.trim()); return '' })
+  if (/```/.test(rest)) out.push(`${side}: Codeblöcke nur als \`\`\`mermaid … \`\`\` mit schließender Zeile`)
+  if (codes.length > 1) out.push(`${side}: höchstens ein Diagramm`)
+  for (const code of codes) {
+    if (!DIAGRAM_TYPES.test(code)) out.push(`${side}: das Diagramm muss mit seinem Typ beginnen, z. B. „flowchart LR“`)
+    if (code.length > CARD_LIMITS.diagram) out.push(`${side}: Diagramm länger als ${CARD_LIMITS.diagram} Zeichen`)
+    if (/%%\{|<img|\bimg\s*:|^\s*click\s/im.test(code)) out.push(`${side}: im Diagramm sind keine Bilder, Klick-Aktionen oder %%{init}%% erlaubt`)
+  }
+  return rest.trim()
+}
+
+function cardProblems(fullFront: string, fullBack: string): string[] {
+  if (!fullFront || !fullBack) return ['braucht Frage und Antwort']
   const out: string[] = []
+  const front = splitDiagrams(fullFront, 'Frage', out)
+  const back = splitDiagrams(fullBack, 'Antwort', out)
+  if (!front) out.push('die Frage braucht neben dem Diagramm einen Fragetext')
+  if (/^\s*```/.test(fullBack) || !back) out.push('die Antwort muss mit der Kernaussage beginnen, nicht mit einem Diagramm')
   if (front.length > CARD_LIMITS.front) out.push(`Frage länger als ${CARD_LIMITS.front} Zeichen`)
   if (back.length > CARD_LIMITS.back) out.push(`Antwort länger als ${CARD_LIMITS.back} Zeichen, bitte auf mehrere Karten aufteilen`)
   const rows = back.split('\n')

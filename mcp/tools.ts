@@ -125,6 +125,7 @@ Regeln für gute, gut lesbare Karten (Verstöße gegen Länge und Format werden 
 3. Die Antwort beginnt mit der Kernaussage in einem kurzen Satz oder Begriff (die liest der Lernende zum Vergleichen).
 4. Optional danach eine Leerzeile und Details: höchstens ${ops.CARD_LIMITS.listItems} flache Punkte mit „- “ (Reihenfolgen mit „1. “), jeder Punkt kurz. Ein Merksatz oder Beispiel in einem eigenen kurzen Absatz.
 5. Nur den Schlüsselbegriff **fett**; Formeln, Befehle und Code in \`Backticks\`. Kein HTML, keine Überschriften, Tabellen oder verschachtelten Listen.
+6. Nur wenn es das Verständnis verbessert (Abläufe, Zustände, Beziehungen): ein kleines Mermaid-Diagramm in einem \`\`\`mermaid-Block, höchstens eines je Frage und je Antwort, höchstens ${ops.CARD_LIMITS.diagram} Zeichen und am besten bis 8 Knoten. In der Antwort steht es nach der Kernaussage. Keine Bilder, click-Befehle oder %%{init}%%. Ein Diagramm in der Frage darf die Antwort nicht verraten.
 
 Beispiel
 front: Wo läuft der Citratzyklus ab?
@@ -132,8 +133,8 @@ back: In der **Matrix** der Mitochondrien.\n\n- Substrat: Acetyl-CoA\n- Ausbeute
     inputSchema: {
       deckId: id('Stapels'),
       cards: z.array(z.object({
-        front: z.string().max(ops.CARD_LIMITS.front).describe('Eine eindeutige Frage'),
-        back: z.string().max(ops.CARD_LIMITS.back).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)'),
+        front: z.string().max(ops.CARD_LIMITS.front + ops.CARD_LIMITS.diagram + 20).describe('Eine eindeutige Frage'),
+        back: z.string().max(ops.CARD_LIMITS.back + ops.CARD_LIMITS.diagram + 20).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)'),
       })).min(1).max(100),
     },
   }, ({ deckId, cards }) => run(() => backend.mutate(`${cards.length} Karte(n) angelegt`, d => ops.addCards(d, deckId, cards))))
