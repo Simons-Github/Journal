@@ -116,6 +116,9 @@ export function registerTools(s: McpServer, backend: Backend) {
     inputSchema: { name: z.string(), icon: z.string().optional().describe('Ein Emoji') },
   }, args => run(() => backend.mutate('Stapel angelegt', d => ops.addDeck(d, args))))
 
+  const cardFront = z.string().max(ops.CARD_LIMITS.front + ops.CARD_LIMITS.diagram + 20).describe('Eine eindeutige Frage')
+  const cardBack = z.string().max(ops.CARD_LIMITS.back + ops.CARD_LIMITS.diagram + 20).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)')
+
   s.registerTool('add_cards', {
     description: `Fügt einem Stapel Karteikarten hinzu. Die Karten sind sofort zum Lernen fällig; mehrere in einem Aufruf anlegen.
 
@@ -133,9 +136,17 @@ back: In der **Matrix** der Mitochondrien.\n\n- Substrat: Acetyl-CoA\n- Ausbeute
     inputSchema: {
       deckId: id('Stapels'),
       cards: z.array(z.object({
-        front: z.string().max(ops.CARD_LIMITS.front + ops.CARD_LIMITS.diagram + 20).describe('Eine eindeutige Frage'),
-        back: z.string().max(ops.CARD_LIMITS.back + ops.CARD_LIMITS.diagram + 20).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)'),
+        front: cardFront,
+        back: cardBack,
       })).min(1).max(100),
     },
   }, ({ deckId, cards }) => run(() => backend.mutate(`${cards.length} Karte(n) angelegt`, d => ops.addCards(d, deckId, cards))))
+
+  s.registerTool('update_cards', {
+    description: 'Ändert Frage oder Antwort bestehender Karten; IDs aus list_cards. Fälligkeit und Lernfortschritt bleiben. Es gelten dieselben Regeln wie bei add_cards; bei einem Verstoß wird keine Karte geändert. Mehrere Karten in einem Aufruf ändern.',
+    inputSchema: {
+      cards: z.array(z.object({ id: z.string().describe('ID der Karte (aus list_cards)'), front: cardFront.optional(), back: cardBack.optional() })).min(1).max(100),
+    },
+    annotations: { destructiveHint: true },
+  }, ({ cards }) => run(() => backend.mutate(`${cards.length} Karte(n) geändert`, d => ops.updateCards(d, cards))))
 }

@@ -293,13 +293,15 @@ function cardProblems(fullFront: string, fullBack: string): string[] {
   return out
 }
 
+const cleanText = (s: string) => s.replace(/\r\n?/g, '\n').trim()
+
 /** Neue Karten sind sofort fällig. Die Startwerte entsprechen newSchedule() in src/srs.ts. */
 export function addCards(d: Data, deckId: string, inputs: { front: string; back: string }[]): Change<{ added: number; deck: string }> {
   const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
   if (!inputs.length) throw new OpError('Keine Karten angegeben')
   const now = new Date().toISOString()
   const due = today()
-  const cleaned = inputs.map(i => ({ front: i.front.replace(/\r\n?/g, '\n').trim(), back: i.back.replace(/\r\n?/g, '\n').trim() }))
+  const cleaned = inputs.map(i => ({ front: cleanText(i.front), back: cleanText(i.back) }))
   // Alle Verstöße auf einmal melden, damit der Agent den ganzen Stapel in einem Versuch korrigieren kann
   const problems = cleaned.flatMap((c, n) => cardProblems(c.front, c.back).map(p => `Karte ${n + 1}: ${p}`))
   if (problems.length) throw new OpError(`Keine Karte angelegt. ${problems.join('; ')}`)
@@ -308,4 +310,24 @@ export function addCards(d: Data, deckId: string, inputs: { front: string; back:
   })
   // Neueste zuerst, wie in der App (add() stellt vorne an)
   return { data: withKey(d, 'cards', [...added, ...list<Card>(d, 'cards')]), result: { added: added.length, deck: deck.name } }
+}
+
+export interface CardPatch { id: string; front?: string; back?: string }
+
+/** Ändert nur Frage und Antwort. ID, Fälligkeit und Lernstand bleiben, damit der Fortschritt nicht verloren geht. */
+export function updateCards(d: Data, inputs: CardPatch[]): Change<{ updated: number }> {
+  if (!inputs.length) throw new OpError('Keine Karten angegeben')
+  const cards = list<Card>(d, 'cards')
+  const next = new Map<string, Card>()
+  const problems = inputs.flatMap((i, n) => {
+    const old = find(cards, i.id, 'Karte')
+    if (next.has(i.id)) return [`Karte ${n + 1}: die ID „${i.id}“ kommt doppelt vor`]
+    const front = cleanText(i.front ?? old.front)
+    const back = cleanText(i.back ?? old.back)
+    next.set(i.id, { ...old, front, back })
+    if (i.front === undefined && i.back === undefined) return [`Karte ${n + 1}: weder Frage noch Antwort angegeben`]
+    return cardProblems(front, back).map(p => `Karte ${n + 1}: ${p}`)
+  })
+  if (problems.length) throw new OpError(`Keine Karte geändert. ${problems.join('; ')}`)
+  return { data: withKey(d, 'cards', cards.map(c => next.get(c.id) ?? c)), result: { updated: next.size } }
 }
