@@ -108,3 +108,38 @@ describe('quiz', () => {
     expect(() => addCards(deck.data, deck.result.deck.id, [{ front: 'a', back: ' ' }])).toThrow(OpError)
   })
 })
+
+describe('card format rules', () => {
+  const add = (front: string, back: string) => {
+    const deck = addDeck(base(), { name: 'X' })
+    return addCards(deck.data, deck.result.deck.id, [{ front, back }])
+  }
+
+  it('accepts a formatted answer and tags quoted as code', () => {
+    expect(add('Wo läuft der Citratzyklus ab?', 'In der **Matrix**.\r\n\r\n- Substrat: Acetyl-CoA\r\n- 3 NADH').result.added).toBe(1)
+    expect(add('Wofür steht `<div>`?', 'Ein allgemeiner `<div>`-Container, wenn x < y und y > z.').result.added).toBe(1)
+  })
+
+  it('accepts dates that merely start with a number and a dot', () => {
+    expect(add('Wann war die Wiedervereinigung?', '3. Oktober 1990').result.added).toBe(1)
+    expect(() => add('Reihenfolge?', '1. eins\n2. zwei')).toThrow('Kernaussage')
+  })
+
+  it.each([
+    ['a list without a key answer', '- eins\n- zwei', 'Kernaussage'],
+    ['too many list items', 'Kurz.\n\n' + Array.from({ length: 8 }, (_, i) => `- ${i}`).join('\n'), 'Listenpunkte'],
+    ['nested lists', 'Kurz.\n\n- a\n  - b', 'verschachtelt'],
+    ['HTML', 'Kurz.<br>Neu', 'HTML'],
+    ['headings', 'Kurz.\n\n## Titel', 'Überschriften'],
+    ['a long first paragraph', 'x'.repeat(250), 'Kernaussage'],
+    ['a very long answer', 'Kurz.\n\n' + 'x'.repeat(700), 'aufteilen'],
+  ])('rejects %s', (_name, back, message) => {
+    expect(() => add('Frage?', back)).toThrow(message)
+  })
+
+  it('reports every broken card at once and adds none', () => {
+    const deck = addDeck(base(), { name: 'X' })
+    expect(() => addCards(deck.data, deck.result.deck.id, [{ front: 'ok', back: 'ok' }, { front: 'a', back: '- x' }, { front: 'b', back: '<b>y</b>' }]))
+      .toThrow(/Karte 2: .*Karte 3: /)
+  })
+})

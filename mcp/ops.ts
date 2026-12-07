@@ -237,15 +237,53 @@ export function addDeck(d: Data, i: { name: string; icon?: string }): Change<{ d
   return { data: withKey(d, 'decks', [...list<Deck>(d, 'decks'), deck]), result: { deck } }
 }
 
+/** Format-Regeln für Karten, die ein Agent anlegt. Die App zeigt dieselbe Teilmenge an (src/cardText.ts). */
+export const CARD_LIMITS = { front: 200, back: 600, core: 200, listItems: 7 }
+const BULLET_LINE = /^\s*[-•*]\s+/
+const NUMBER_LINE = /^\s*\d{1,3}[.)]\s+/
+
+/** Welche Zeilen sind Listenpunkte? Eine einzelne nummerierte Zeile („3. Oktober 1990“) zählt nicht, wie in der App. */
+function listLines(rows: string[]): boolean[] {
+  const filled = rows.map((l, i) => ({ l, i })).filter(r => r.l.trim())
+  const out = rows.map(() => false)
+  filled.forEach(({ l, i }, n) => {
+    out[i] = BULLET_LINE.test(l) || (NUMBER_LINE.test(l) && [filled[n - 1], filled[n + 1]].some(x => x && NUMBER_LINE.test(x.l)))
+  })
+  return out
+}
+
+function cardProblems(front: string, back: string): string[] {
+  if (!front || !back) return ['braucht Frage und Antwort']
+  const out: string[] = []
+  if (front.length > CARD_LIMITS.front) out.push(`Frage länger als ${CARD_LIMITS.front} Zeichen`)
+  if (back.length > CARD_LIMITS.back) out.push(`Antwort länger als ${CARD_LIMITS.back} Zeichen, bitte auf mehrere Karten aufteilen`)
+  const rows = back.split('\n')
+  const isItem = listLines(rows)
+  if (listLines(front.split('\n')).some(Boolean)) out.push('die Frage darf keine Liste sein')
+  if (isItem[0]) out.push('die Antwort muss mit der Kernaussage beginnen, nicht mit einer Liste')
+  const end = rows.findIndex((l, i) => !l.trim() || isItem[i])
+  if (rows.slice(0, end < 0 ? rows.length : end).join(' ').length > CARD_LIMITS.core) out.push(`die Kernaussage (erster Absatz) ist länger als ${CARD_LIMITS.core} Zeichen; kürzen und Details nach einer Leerzeile aufführen`)
+  if (isItem.filter(Boolean).length > CARD_LIMITS.listItems) out.push(`mehr als ${CARD_LIMITS.listItems} Listenpunkte, bitte auf mehrere Karten aufteilen`)
+  if (rows.some(l => /^(\s{2,}|\t)(?:[-•*]|\d{1,3}[.)])\s+/.test(l))) out.push('keine verschachtelten Listen')
+  if (rows.some(l => /^\s*\* /.test(l))) out.push('Aufzählungen mit „- “ schreiben, nicht mit „* “')
+  // Code-Spans ausnehmen, damit Karten über HTML oder Generics möglich bleiben
+  const prose = `${front}\n${back}`.replace(/`[^`\n]*`/g, '')
+  if (/<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i.test(prose)) out.push('kein HTML (Tags, die zum Inhalt gehören, in `Backticks` setzen)')
+  if (/^\s*#{1,6}\s/m.test(prose) || /^\s*\|.*\|\s*$/m.test(prose)) out.push('keine Überschriften oder Tabellen')
+  return out
+}
+
 /** Neue Karten sind sofort fällig. Die Startwerte entsprechen newSchedule() in src/srs.ts. */
 export function addCards(d: Data, deckId: string, inputs: { front: string; back: string }[]): Change<{ added: number; deck: string }> {
   const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
   if (!inputs.length) throw new OpError('Keine Karten angegeben')
   const now = new Date().toISOString()
   const due = today()
-  const added: Card[] = inputs.map(i => {
-    const front = i.front.trim(), back = i.back.trim()
-    if (!front || !back) throw new OpError('Eine Karte braucht Frage und Antwort')
+  const cleaned = inputs.map(i => ({ front: i.front.replace(/\r\n?/g, '\n').trim(), back: i.back.replace(/\r\n?/g, '\n').trim() }))
+  // Alle Verstöße auf einmal melden, damit der Agent den ganzen Stapel in einem Versuch korrigieren kann
+  const problems = cleaned.flatMap((c, n) => cardProblems(c.front, c.back).map(p => `Karte ${n + 1}: ${p}`))
+  if (problems.length) throw new OpError(`Keine Karte angelegt. ${problems.join('; ')}`)
+  const added: Card[] = cleaned.map(({ front, back }) => {
     return { id: uid(), deckId, front, back, createdAt: now, due, interval: 0, reps: 0, lapses: 0 }
   })
   // Neueste zuerst, wie in der App (add() stellt vorne an)
