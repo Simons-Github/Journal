@@ -53,7 +53,7 @@ export default function AreasResources() {
             </div>
           </div>
         ))}
-        <AddRow onClick={() => { const id = uid(); add('resources', { id, name: '', icon: '📄' }); ed.open('resource', id) }}>Neue Resource</AddRow>
+        <AddRow onClick={() => ed.createSubject({ icon: '📄' })}>Neue Resource</AddRow>
       </Section>
     </>
   )

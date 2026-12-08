@@ -211,6 +211,11 @@ describe('subjects', () => {
     expect(listSubjects(deck.data)).toEqual([expect.objectContaining({ decks: 1, goalId: 'g1', projectId: null })])
   })
 
+  it('uses the study area when it is called „Studium“', () => {
+    const d: Data = { ...base(), areas: [{ id: 'a1', name: 'Persönliche Bildung' }, { id: 'a-school', name: 'Studium' }] }
+    expect(addSubject(d, { name: 'X' }).result.subject.areaId).toBe('a-school')
+  })
+
   it('links a subject to either a goal or a project', () => {
     const s = addSubject(school(), { name: 'X', goalId: 'g1' })
     const id = s.result.subject.id

@@ -241,7 +241,7 @@ export function addSubject(d: Data, i: NewSubject): Change<{ subject: Subject }>
   if (i.areaId) requireArea(d, i.areaId)
   // Ohne Angabe in den Studienbereich, wie beim Anlegen in der App (studyArea in src/store.tsx)
   const areas = list<Area>(d, 'areas')
-  const areaId = i.areaId ?? (areas.find(a => /schule|school/.test(a.name.toLowerCase())) ?? areas[0])?.id
+  const areaId = i.areaId ?? (areas.find(a => a.id === 'a-school') ?? areas.find(a => /schule|school|studium|study|\buni/i.test(a.name)) ?? areas[0])?.id
   const subject = patch<Subject>({ id: uid(), name, icon: i.icon?.trim() || '📘' }, { areaId, ...subjectLinks(d, i) })
   return { data: withKey(d, 'resources', [...list<Subject>(d, 'resources'), subject]), result: { subject } }
 }

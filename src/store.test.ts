@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyDB, goalProgress, habitRate, newTask, normalize, projectStats, quizSubjects, removeSubject, subjectLink, type DB, type Project } from './store'
+import { emptyDB, goalProgress, habitRate, newTask, normalize, projectStats, quizSubjects, removeSubject, studyArea, subjectLink, type DB, type Project } from './store'
 
 const project = (id: string, p: Partial<Project> = {}): Project => ({ id, name: id, status: 'Doing', ...p })
 
@@ -114,6 +114,14 @@ describe('subjects', () => {
     expect(quizSubjects(d).map(r => r.id)).toEqual(['study', 'decked', 'linked'])
     expect(subjectLink(d, d.resources[2])).toEqual({ kind: 'goal', id: 'g', title: 'Klausur' })
     expect(subjectLink(d, d.resources[4])).toBeUndefined()
+  })
+
+  it('finds the study area by id or name, also when it is called „Studium“', () => {
+    const area = (id: string, name: string) => ({ id, name, icon: '🎓' })
+    const first = area('x', 'Persönliche Bildung')
+    expect(studyArea(db({ areas: [first, area('a-school', 'Lernen')] }))?.id).toBe('a-school')
+    expect(studyArea(db({ areas: [first, area('y', 'Studium')] }))?.id).toBe('y')
+    expect(studyArea(db({ areas: [first, area('z', 'Community')] }))?.id).toBe('x')
   })
 
   it('keeps decks and cards when a subject is deleted', () => {
