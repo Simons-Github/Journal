@@ -237,3 +237,37 @@ describe('subjects', () => {
     expect(() => addDeck(s.data, { name: 'D', subjectId: 'nope' })).toThrow('Fach')
   })
 })
+
+describe('multiple choice cards', () => {
+  const none = [{ text: ' Paris ', correct: false }, { text: 'Rom', correct: false }]
+  const withDeck = () => addDeck(base(), { name: 'Quiz' })
+  const add = (choices: { text: string; correct: boolean }[], back?: string) => {
+    const deck = withDeck()
+    return addCards(deck.data, deck.result.deck.id, [{ front: 'Welche?', back, choices }])
+  }
+
+  it('accepts none, one or several correct answers without an explanation', () => {
+    expect((add(none).data.cards as unknown[])[0]).toMatchObject({ back: '', choices: [{ text: 'Paris', correct: false }, { text: 'Rom', correct: false }] })
+    expect(() => add([{ text: 'a', correct: true }, { text: 'b', correct: true }, { text: 'c', correct: false }], 'Weil.')).not.toThrow()
+  })
+
+  it.each([
+    ['one option', [{ text: 'a', correct: true }], '2 bis 8'],
+    ['an empty option', [{ text: 'a', correct: true }, { text: ' ', correct: false }], 'leere'],
+    ['duplicates', [{ text: 'a', correct: true }, { text: 'A', correct: false }], 'doppelt'],
+    ['a line break', [{ text: 'a\nb', correct: true }, { text: 'c', correct: false }], 'einzelne Zeile'],
+  ])('rejects %s', (_, choices, message) => {
+    expect(() => add(choices)).toThrow(message)
+  })
+
+  it('changes options without touching the schedule and can turn back into a normal card', () => {
+    const added = add(none, 'Weil.')
+    const old = { ...(added.data.cards as { id: string }[])[0], reps: 3, due: '2030-01-01' }
+    const data = { ...added.data, cards: [old] }
+    const { id } = old
+    const changed = updateCards(data, [{ id, choices: [{ text: 'x', correct: true }, { text: 'y', correct: false }] }])
+    expect((changed.data.cards as unknown[])[0]).toMatchObject({ reps: 3, due: '2030-01-01', back: 'Weil.', choices: [{ text: 'x', correct: true }, { text: 'y', correct: false }] })
+    const plain = updateCards(changed.data, [{ id, choices: null }])
+    expect((plain.data.cards as object[])[0]).not.toHaveProperty('choices')
+  })
+})

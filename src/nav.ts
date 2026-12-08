@@ -3,7 +3,7 @@ import {
   NotebookPen, Repeat, Sunrise, Sunset, Target, type LucideIcon,
 } from 'lucide-react'
 
-export interface NavItem { to: string; label: string; icon: LucideIcon; description: string }
+export interface NavItem { to: string; label: string; icon: LucideIcon; description?: string }
 export interface NavGroup { title: string; items: NavItem[] }
 
 export const HOME: NavItem = { to: '/', label: 'Today', icon: House, description: 'Dein Tag auf einen Blick' }
@@ -25,7 +25,7 @@ export const NAV: NavGroup[] = [
     { to: '/habits', label: 'Habits', icon: Repeat, description: 'Gute aufbauen, schlechte loswerden' },
     { to: '/notizen', label: 'Notes', icon: NotebookPen, description: 'Sammeln, sortieren, wiederfinden' },
     { to: '/studium', label: 'Study', icon: GraduationCap, description: 'Fächer, Lernzettel und Stundenplan' },
-    { to: '/quiz', label: 'Quiz', icon: CircleHelp, description: 'Karteikarten mit Active Recall, die du nach Plan wiederholst' },
+    { to: '/quiz', label: 'Quiz', icon: CircleHelp },
     { to: '/buecher', label: 'Books', icon: BookOpen, description: 'Was du liest und gelesen hast' },
   ] },
 ]

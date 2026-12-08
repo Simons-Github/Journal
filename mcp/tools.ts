@@ -106,7 +106,7 @@ export function registerTools(s: McpServer, backend: Backend) {
   }, () => run(() => backend.read(ops.listDecks)))
 
   s.registerTool('list_cards', {
-    description: 'Listet die Karten eines Stapels (Frage, Antwort, Fälligkeit). Vor dem Anlegen neuer Karten nutzen, um Dubletten zu vermeiden.',
+    description: 'Listet die Karten eines Stapels (Frage, Antwort, bei Multiple Choice die Antwortmöglichkeiten, Fälligkeit). Vor dem Anlegen neuer Karten nutzen, um Dubletten zu vermeiden.',
     inputSchema: { deckId: id('Stapels'), limit: z.number().int().min(1).max(500).optional() },
     annotations: { readOnlyHint: true },
   }, ({ deckId, limit }) => run(() => backend.read(d => ops.listCards(d, deckId, limit))))
@@ -140,6 +140,11 @@ export function registerTools(s: McpServer, backend: Backend) {
   const cardFront = z.string().max(ops.CARD_LIMITS.front + ops.CARD_LIMITS.diagram + 20).describe('Eine eindeutige Frage')
   const cardBack = z.string().max(ops.CARD_LIMITS.back + ops.CARD_LIMITS.diagram + 20).describe('Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)')
 
+  const cardChoices = z.array(z.object({
+    text: z.string().max(ops.CARD_LIMITS.choice).describe('Eine Antwortmöglichkeit, eine Zeile'),
+    correct: z.boolean(),
+  })).min(ops.CARD_LIMITS.minChoices).max(ops.CARD_LIMITS.maxChoices)
+
   s.registerTool('add_cards', {
     description: `Fügt einem Stapel Karteikarten hinzu. Die Karten sind sofort zum Lernen fällig; mehrere in einem Aufruf anlegen.
 
@@ -151,6 +156,8 @@ Regeln für gute, gut lesbare Karten (Verstöße gegen Länge und Format werden 
 5. Nur den Schlüsselbegriff **fett**; Formeln, Befehle und Code in \`Backticks\`. Kein HTML, keine Überschriften, Tabellen oder verschachtelten Listen.
 6. Nur wenn es das Verständnis verbessert (Abläufe, Zustände, Beziehungen): ein kleines Mermaid-Diagramm in einem \`\`\`mermaid-Block, höchstens eines je Frage und je Antwort, höchstens ${ops.CARD_LIMITS.diagram} Zeichen und am besten bis 8 Knoten. In der Antwort steht es nach der Kernaussage. Keine Bilder, click-Befehle oder %%{init}%%. Ein Diagramm in der Frage darf die Antwort nicht verraten.
 
+Multiple Choice: mit \`choices\` (${ops.CARD_LIMITS.minChoices} bis ${ops.CARD_LIMITS.maxChoices} Möglichkeiten, je höchstens ${ops.CARD_LIMITS.choice} Zeichen). Keine, eine oder mehrere dürfen \`correct: true\` sein. \`back\` ist dann eine optionale Erklärung mit denselben Regeln. Die richtigen Antworten dürfen nicht an Länge oder Wortwahl erkennbar sein. Die App mischt die Reihenfolge, also keine Verweise wie „A und B“ oder „alle oben genannten“.
+
 Beispiel
 front: Wo läuft der Citratzyklus ab?
 back: In der **Matrix** der Mitochondrien.\n\n- Substrat: Acetyl-CoA\n- Ausbeute je Runde: 3 NADH, 1 FADH₂, 1 GTP`,
@@ -158,15 +165,16 @@ back: In der **Matrix** der Mitochondrien.\n\n- Substrat: Acetyl-CoA\n- Ausbeute
       deckId: id('Stapels'),
       cards: z.array(z.object({
         front: cardFront,
-        back: cardBack,
+        back: cardBack.optional().describe('Pflicht ohne choices. Kernaussage, dann optional Leerzeile und kurze Liste (Markdown: **fett**, `Code`, „- “, „1. “)'),
+        choices: cardChoices.optional().describe('Nur für Multiple-Choice-Karten'),
       })).min(1).max(100),
     },
   }, ({ deckId, cards }) => run(() => backend.mutate(`${cards.length} Karte(n) angelegt`, d => ops.addCards(d, deckId, cards))))
 
   s.registerTool('update_cards', {
-    description: 'Ändert Frage oder Antwort bestehender Karten; IDs aus list_cards. Fälligkeit und Lernfortschritt bleiben. Es gelten dieselben Regeln wie bei add_cards; bei einem Verstoß wird keine Karte geändert. Mehrere Karten in einem Aufruf ändern.',
+    description: 'Ändert Frage, Antwort oder Antwortmöglichkeiten bestehender Karten; IDs aus list_cards. Fälligkeit und Lernfortschritt bleiben. Es gelten dieselben Regeln wie bei add_cards; bei einem Verstoß wird keine Karte geändert. Mehrere Karten in einem Aufruf ändern.',
     inputSchema: {
-      cards: z.array(z.object({ id: z.string().describe('ID der Karte (aus list_cards)'), front: cardFront.optional(), back: cardBack.optional() })).min(1).max(100),
+      cards: z.array(z.object({ id: z.string().describe('ID der Karte (aus list_cards)'), front: cardFront.optional(), back: cardBack.optional(), choices: cardChoices.nullable().optional().describe('Ersetzt alle Antwortmöglichkeiten; null macht daraus wieder eine normale Karte') })).min(1).max(100),
     },
     annotations: { destructiveHint: true },
   }, ({ cards }) => run(() => backend.mutate(`${cards.length} Karte(n) geändert`, d => ops.updateCards(d, cards))))

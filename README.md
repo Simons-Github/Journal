@@ -16,6 +16,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Habit tracker with streaks and a 30-day chart
 - Notes, study notes with review dates and a book list
 - Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition with FSRS, the scheduler behind Anki, including learning steps in minutes; cards can be generated through MCP
+- Multiple-choice cards in the same decks, with none, one or several correct answers
 - Voice input for quiz answers: your browser’s dictation, or Whisper through Groq when you are signed in
 - AI assistant that searches your notes and suggests tasks, with Claude (your Anthropic key) or an open model on Groq (your key or the shared one)
 - Optional AI course import that turns a PDF, web page or YouTube course into a project with dated tasks
@@ -63,6 +64,14 @@ AI features run with the user's own API key or, for the assistant and voice inpu
 
 Decks and cards live in the same workspace document as everything else. Decks can be grouped into subjects (the same ones as on the Study page), and a subject can be linked to a goal or a project. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
 
+### Multiple choice
+
+Pick "Multiple Choice" under "New card", enter 2 to 8 options and tick the correct ones: none, one or several. An explanation is optional.
+
+In a session the options form one list with a checkbox each, even if only one is correct, so the shape never gives the number away. Their order is shuffled every time the card appears. Tick with the mouse, a finger or the keys `1` to `8`, then press `Enter`; ticking nothing means "none is correct". The list then marks each option as got it, missed or wrong. Only the exact set counts as right. The app highlights Good or Again to match, and you still choose the grade yourself.
+
+Agents create such cards by passing `choices` to `add_cards` and change them with `update_cards`. Pasting many cards at once makes plain flashcards only, and the app does not convert a card from one type to the other.
+
 During a session you can fix a card right there (pencil or `E`) or bookmark it for later (`M`). Bookmarked cards are listed on the Quiz page until you remove the bookmark. Editing a card keeps its schedule.
 
 Answers are formatted with a small Markdown subset so they can be read at a glance: the first paragraph is the key answer and is set large, followed by details as a short list. Supported are paragraphs, `- ` and `1. ` lists, `**bold**` and `` `code` ``; anything else is shown as typed and never turned into HTML.
@@ -76,7 +85,7 @@ In the **matrix** of the mitochondria.
 
 Questions and answers can also contain a [Mermaid](https://mermaid.js.org) diagram in a ```` ```mermaid ```` block (flowcharts, sequence, state, class and so on). The library is loaded only when a card needs it and runs in strict mode; images are not drawn, and a diagram with a syntax error shows its source. Pasting several cards at once stays one card per line, so it cannot carry diagrams.
 
-Cards created through MCP have to follow this: key answer first, at most 7 flat list items, no HTML, headings or tables, at most 200 characters for the question and 600 for the answer. `add_cards` and `update_cards` reject the whole batch and name each broken card, so the agent can fix it in one go.
+Cards created through MCP have to follow this: key answer first, at most 7 flat list items, no HTML, headings or tables, at most 200 characters for the question and 600 for the answer. Multiple-choice options are single lines of at most 200 characters without duplicates, and their explanation follows the same answer rules. `add_cards` and `update_cards` reject the whole batch and name each broken card, so the agent can fix it in one go.
 
 Scheduling uses [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) (version 6) through `ts-fsrs`, the same family of algorithms as in Anki and RemNote. For every card it estimates stability (how long you will remember it) and difficulty, and plans the next review for about 90 % recall (`REQUEST_RETENTION` in [`src/srs.ts`](src/srs.ts)). The Anki defaults apply: new cards go through 1 and 10 minute learning steps, forgotten cards through a 10 minute relearning step, then intervals are in days with a little fuzz. The buttons show the next interval, which is the one that is saved. Cards in a learning step return after a few other cards in the same session, and stay due today if you stop early.
 
