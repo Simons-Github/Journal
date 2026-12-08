@@ -2,7 +2,7 @@
 name: journal-cards
 description: >-
   Creates and revises high-quality flashcards and multiple-choice quizzes in the Journal app through its
-  MCP server (add_cards, update_cards, list_decks, list_cards). Always use it when lecture slides, scripts,
+  MCP server (add_cards, update_cards, delete_cards, list_decks, list_cards). Always use it when lecture slides, scripts,
   notes, PDFs, links or a chat should become cards, decks, a quiz, practice questions or exam preparation
   (in German also "Karteikarten", "Quiz", "Klausurvorbereitung", "Ankreuzfragen"), and when existing cards
   should be improved, split or checked for quality, even if neither "skill" nor "Journal" is mentioned.
@@ -222,8 +222,9 @@ Read every card as if you did not have the material in front of you:
 - `list_cards`, name the problems, show before and after and wait for the OK: `update_cards` overwrites the
   text.
 - `update_cards` keeps the due date and learning state, so change cards instead of recreating them.
-- Splitting: the old card becomes the most important part, the rest is added with `add_cards`. The MCP
-  server cannot delete cards; name the superfluous ones, they are removed in the app.
+- Splitting: the old card becomes the most important part, the rest is added with `add_cards`.
+- Superfluous cards: name them, wait for the OK, then remove them with `delete_cards`. Their learning
+  progress is lost.
 
 ## Sources and inspiration
 

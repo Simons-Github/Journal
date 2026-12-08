@@ -180,4 +180,10 @@ back: In the **matrix** of the mitochondria.\n\n- Substrate: acetyl-CoA\n- Yield
     },
     annotations: { destructiveHint: true },
   }, ({ cards }) => run(() => backend.mutate(`${cards.length} Karte(n) geändert`, d => ops.updateCards(d, cards))))
+
+  s.registerTool('delete_cards', {
+    description: 'Permanently deletes flashcards including their learning progress (recoverable from the backups in the app); IDs from list_cards. Only delete cards the user asked to remove; if unsure which, name them and ask first. To fix a card, use update_cards, which keeps the progress. Delete several in one call; if any ID is unknown, no card is deleted.',
+    inputSchema: { ids: z.array(z.string().describe('ID of the card (from list_cards)')).min(1).max(100) },
+    annotations: { destructiveHint: true },
+  }, ({ ids }) => run(() => backend.mutate(`${ids.length} Karte(n) gelöscht`, d => ops.deleteCards(d, ids))))
 }

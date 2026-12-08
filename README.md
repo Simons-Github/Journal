@@ -70,7 +70,7 @@ Pick "Multiple Choice" under "New card", enter 2 to 8 options and tick the corre
 
 In a session the options form one list with a checkbox each, even if only one is correct, so the shape never gives the number away. Their order is shuffled every time the card appears. Tick with the mouse, a finger or the keys `1` to `8`, then press `Enter`; ticking nothing means "none is correct". The list then marks each option as got it, missed or wrong. Only the exact set counts as right. The app highlights Good or Again to match, and you still choose the grade yourself.
 
-Agents create such cards by passing `choices` to `add_cards` and change them with `update_cards`. Pasting many cards at once makes plain flashcards only, and the app does not convert a card from one type to the other.
+Agents create such cards by passing `choices` to `add_cards` and change them with `update_cards` or remove them with `delete_cards`. Pasting many cards at once makes plain flashcards only, and the app does not convert a card from one type to the other.
 
 During a session you can fix a card right there (pencil or `E`) or bookmark it for later (`M`). Bookmarked cards are listed on the Quiz page until you remove the bookmark. Editing a card keeps its schedule.
 

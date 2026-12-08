@@ -88,7 +88,7 @@ docs/screenshots/     # Images used in the README
 
 ## Claude Code integration (MCP server)
 
-Claude Code can change tasks, projects and goals, and add or edit flashcards, through chat, with no commit or deploy. The app serves a remote MCP endpoint at `/api/mcp` (Streamable HTTP, stateless). It uses the same rules as `PUT /api/workspace`: version check, a backup before every change (reason "Claude Code: …", restorable under Settings → Data) and never `force`. On a version conflict it reloads and retries.
+Claude Code can change tasks, projects and goals, and add, edit or delete flashcards, through chat, with no commit or deploy. The app serves a remote MCP endpoint at `/api/mcp` (Streamable HTTP, stateless). It uses the same rules as `PUT /api/workspace`: version check, a backup before every change (reason "Claude Code: …", restorable under Settings → Data) and never `force`. On a version conflict it reloads and retries.
 
 1. In the app, open Settings → MCP connection and create a token. It is shown once, inside a ready-made prompt or command.
 2. Paste that command into a terminal:
@@ -99,7 +99,7 @@ Claude Code can change tasks, projects and goals, and add or edit flashcards, th
 
 3. Start a new Claude Code session. `/mcp` should list `journal` as connected.
 
-Tools: `list_tasks`, `add_tasks`, `update_task`, `complete_task`, `delete_task`, `list_projects`, `add_project`, `update_project`, `list_goals`, `add_goal`, `update_goal`, `list_areas`. Journal entries, habits, notes and account actions are not exposed.
+Tools: `list_tasks`, `add_tasks`, `update_task`, `complete_task`, `delete_task`, `list_projects`, `add_project`, `update_project`, `list_goals`, `add_goal`, `update_goal`, `list_areas`, `list_decks`, `add_deck`, `update_deck`, `list_subjects`, `add_subject`, `update_subject`, `list_cards`, `add_cards`, `update_cards`, `delete_cards`. Journal entries, habits, notes and account actions are not exposed.
 
 A token can read and save the workspace and use `/api/mcp`, nothing else. It cannot create tokens, use the AI endpoints (which would spend your own API keys) or change the account. `/api/mcp` accepts tokens only, not the browser session. Invalid tokens are rate-limited per address. Revoke a token under Settings → MCP connection. Open tabs pick up changes when you switch back to them.
 
