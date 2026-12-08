@@ -36,7 +36,7 @@ export function PageHeader({ title, actions, children }: { icon?: string; title:
       <div className="page-top">
         <div className="page-heading">
           {title && <h1 className="page-title">{title}</h1>}
-          {children ?? (isNavPage && <p className="lead">{t(nav.description)}</p>)}
+          {children ?? (isNavPage && nav.description && <p className="lead">{t(nav.description)}</p>)}
         </div>
         {actions && <div className="page-actions">{actions}</div>}
       </div>

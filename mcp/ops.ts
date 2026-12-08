@@ -19,9 +19,12 @@ interface Area { id: string; name: string; icon?: string; archived?: boolean }
 interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
 /** In der App heißt eine Resource im Studium und Quiz „Fach“; höchstens eines von goalId und projectId */
 interface Subject { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string }
+export interface Choice { text: string; correct: boolean }
 interface Card {
   id: string; deckId: string; front: string; back: string; createdAt: string
   due: string; interval: number; reps: number; lapses: number
+  /** Multiple Choice: keine, eine oder mehrere richtig; `back` ist dann eine optionale Erklärung */
+  choices?: Choice[]
 }
 
 export class OpError extends Error {}
@@ -270,7 +273,7 @@ export function listDecks(d: Data) {
 export function listCards(d: Data, deckId: string, limit = 200) {
   const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
   const own = list<Card>(d, 'cards').filter(c => c.deckId === deckId)
-  return { deck: { id: deck.id, name: deck.name }, total: own.length, cards: own.slice(0, limit).map(c => ({ id: c.id, front: c.front, back: c.back, due: c.due })) }
+  return { deck: { id: deck.id, name: deck.name }, total: own.length, cards: own.slice(0, limit).map(c => ({ id: c.id, front: c.front, back: c.back, ...(c.choices && { choices: c.choices }), due: c.due })) }
 }
 
 export function addDeck(d: Data, i: { name: string; icon?: string; subjectId?: string }): Change<{ deck: Deck }> {
@@ -292,7 +295,7 @@ export function updateDeck(d: Data, p: { id: string; name?: string; icon?: strin
 }
 
 /** Format-Regeln für Karten, die ein Agent anlegt. Die App zeigt dieselbe Teilmenge an (src/cardText.ts). */
-export const CARD_LIMITS = { front: 200, back: 600, core: 200, listItems: 7, diagram: 800 }
+export const CARD_LIMITS = { front: 200, back: 600, core: 200, listItems: 7, diagram: 800, choice: 200, minChoices: 2, maxChoices: 8 }
 const BULLET_LINE = /^\s*[-•*]\s+/
 const NUMBER_LINE = /^\s*\d{1,3}[.)]\s+/
 
@@ -322,13 +325,29 @@ function splitDiagrams(text: string, side: string, out: string[]): string {
   return rest.trim()
 }
 
-function cardProblems(fullFront: string, fullBack: string): string[] {
-  if (!fullFront || !fullBack) return ['braucht Frage und Antwort']
+const HTML_TAG = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i
+const withoutCode = (s: string) => s.replace(/`[^`\n]*`/g, '')
+
+function choiceProblems(choices: Choice[]): string[] {
   const out: string[] = []
+  if (choices.length < CARD_LIMITS.minChoices || choices.length > CARD_LIMITS.maxChoices) out.push(`Multiple Choice braucht ${CARD_LIMITS.minChoices} bis ${CARD_LIMITS.maxChoices} Antwortmöglichkeiten`)
+  if (choices.some(c => !c.text)) out.push('leere Antwortmöglichkeit')
+  if (choices.some(c => c.text.includes('\n'))) out.push('jede Antwortmöglichkeit ist eine einzelne Zeile')
+  if (choices.some(c => c.text.length > CARD_LIMITS.choice)) out.push(`Antwortmöglichkeit länger als ${CARD_LIMITS.choice} Zeichen`)
+  if (new Set(choices.map(c => c.text.toLowerCase())).size < choices.length) out.push('Antwortmöglichkeiten kommen doppelt vor')
+  if (choices.some(c => HTML_TAG.test(withoutCode(c.text)))) out.push('kein HTML in den Antwortmöglichkeiten')
+  return out
+}
+
+/** Bei Multiple Choice ist die Antwort eine optionale Erklärung; ist sie da, gelten für sie dieselben Regeln */
+function cardProblems(fullFront: string, fullBack: string, choices?: Choice[]): string[] {
+  if (!fullFront || (!fullBack && !choices)) return ['braucht Frage und Antwort']
+  const out: string[] = choices ? choiceProblems(choices) : []
+  const explained = !choices || !!fullBack
   const front = splitDiagrams(fullFront, 'Frage', out)
   const back = splitDiagrams(fullBack, 'Antwort', out)
   if (!front) out.push('die Frage braucht neben dem Diagramm einen Fragetext')
-  if (/^\s*```/.test(fullBack) || !back) out.push('die Antwort muss mit der Kernaussage beginnen, nicht mit einem Diagramm')
+  if (explained && (/^\s*```/.test(fullBack) || !back)) out.push('die Antwort muss mit der Kernaussage beginnen, nicht mit einem Diagramm')
   if (front.length > CARD_LIMITS.front) out.push(`Frage länger als ${CARD_LIMITS.front} Zeichen`)
   if (back.length > CARD_LIMITS.back) out.push(`Antwort länger als ${CARD_LIMITS.back} Zeichen, bitte auf mehrere Karten aufteilen`)
   const rows = back.split('\n')
@@ -341,34 +360,36 @@ function cardProblems(fullFront: string, fullBack: string): string[] {
   if (rows.some(l => /^(\s{2,}|\t)(?:[-•*]|\d{1,3}[.)])\s+/.test(l))) out.push('keine verschachtelten Listen')
   if (rows.some(l => /^\s*\* /.test(l))) out.push('Aufzählungen mit „- “ schreiben, nicht mit „* “')
   // Code-Spans ausnehmen, damit Karten über HTML oder Generics möglich bleiben
-  const prose = `${front}\n${back}`.replace(/`[^`\n]*`/g, '')
-  if (/<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i.test(prose)) out.push('kein HTML (Tags, die zum Inhalt gehören, in `Backticks` setzen)')
+  const prose = withoutCode(`${front}\n${back}`)
+  if (HTML_TAG.test(prose)) out.push('kein HTML (Tags, die zum Inhalt gehören, in `Backticks` setzen)')
   if (/^\s*#{1,6}\s/m.test(prose) || /^\s*\|.*\|\s*$/m.test(prose)) out.push('keine Überschriften oder Tabellen')
   return out
 }
 
 const cleanText = (s: string) => s.replace(/\r\n?/g, '\n').trim()
+const cleanChoiceList = (c: Choice[]) => c.map(x => ({ text: cleanText(x.text), correct: x.correct === true }))
 
 /** Neue Karten sind sofort fällig. Die Startwerte entsprechen newSchedule() in src/srs.ts. */
-export function addCards(d: Data, deckId: string, inputs: { front: string; back: string }[]): Change<{ added: number; deck: string }> {
+export function addCards(d: Data, deckId: string, inputs: { front: string; back?: string; choices?: Choice[] }[]): Change<{ added: number; deck: string }> {
   const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
   if (!inputs.length) throw new OpError('Keine Karten angegeben')
   const now = new Date().toISOString()
   const due = today()
-  const cleaned = inputs.map(i => ({ front: cleanText(i.front), back: cleanText(i.back) }))
+  const cleaned = inputs.map(i => ({ front: cleanText(i.front), back: cleanText(i.back ?? ''), choices: i.choices && cleanChoiceList(i.choices) }))
   // Alle Verstöße auf einmal melden, damit der Agent den ganzen Stapel in einem Versuch korrigieren kann
-  const problems = cleaned.flatMap((c, n) => cardProblems(c.front, c.back).map(p => `Karte ${n + 1}: ${p}`))
+  const problems = cleaned.flatMap((c, n) => cardProblems(c.front, c.back, c.choices).map(p => `Karte ${n + 1}: ${p}`))
   if (problems.length) throw new OpError(`Keine Karte angelegt. ${problems.join('; ')}`)
-  const added: Card[] = cleaned.map(({ front, back }) => {
-    return { id: uid(), deckId, front, back, createdAt: now, due, interval: 0, reps: 0, lapses: 0 }
+  const added: Card[] = cleaned.map(({ front, back, choices }) => {
+    return { id: uid(), deckId, front, back, createdAt: now, due, interval: 0, reps: 0, lapses: 0, ...(choices && { choices }) }
   })
   // Neueste zuerst, wie in der App (add() stellt vorne an)
   return { data: withKey(d, 'cards', [...added, ...list<Card>(d, 'cards')]), result: { added: added.length, deck: deck.name } }
 }
 
-export interface CardPatch { id: string; front?: string; back?: string }
+/** `choices: null` macht aus einer Multiple-Choice-Karte wieder eine normale */
+export interface CardPatch { id: string; front?: string; back?: string; choices?: Choice[] | null }
 
-/** Ändert nur Frage und Antwort. ID, Fälligkeit und Lernstand bleiben, damit der Fortschritt nicht verloren geht. */
+/** Ändert nur Frage, Antwort und Antwortmöglichkeiten. ID, Fälligkeit und Lernstand bleiben, damit der Fortschritt nicht verloren geht. */
 export function updateCards(d: Data, inputs: CardPatch[]): Change<{ updated: number }> {
   if (!inputs.length) throw new OpError('Keine Karten angegeben')
   const cards = list<Card>(d, 'cards')
@@ -378,9 +399,12 @@ export function updateCards(d: Data, inputs: CardPatch[]): Change<{ updated: num
     if (next.has(i.id)) return [`Karte ${n + 1}: die ID „${i.id}“ kommt doppelt vor`]
     const front = cleanText(i.front ?? old.front)
     const back = cleanText(i.back ?? old.back)
-    next.set(i.id, { ...old, front, back })
-    if (i.front === undefined && i.back === undefined) return [`Karte ${n + 1}: weder Frage noch Antwort angegeben`]
-    return cardProblems(front, back).map(p => `Karte ${n + 1}: ${p}`)
+    const choices = i.choices === null ? undefined : i.choices ? cleanChoiceList(i.choices) : old.choices
+    const card: Card = { ...old, front, back, choices }
+    if (!choices) delete card.choices
+    next.set(i.id, card)
+    if (i.front === undefined && i.back === undefined && i.choices === undefined) return [`Karte ${n + 1}: weder Frage noch Antwort angegeben`]
+    return cardProblems(front, back, choices).map(p => `Karte ${n + 1}: ${p}`)
   })
   if (problems.length) throw new OpError(`Keine Karte geändert. ${problems.join('; ')}`)
   return { data: withKey(d, 'cards', cards.map(c => next.get(c.id) ?? c)), result: { updated: next.size } }

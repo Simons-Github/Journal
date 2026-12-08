@@ -25,6 +25,8 @@ export interface Note {
 }
 /** Stapel von Karteikarten, optional einem Fach (Resource) zugeordnet */
 export interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
+/** Antwortmöglichkeit einer Multiple-Choice-Karte */
+export interface Choice { text: string; correct: boolean }
 /** Karteikarte mit Planung (FSRS, src/srs.ts): `due` ist ein Datum, `interval` in Tagen */
 export interface Card {
   id: string; deckId: string; front: string; back: string; createdAt: string
@@ -36,6 +38,8 @@ export interface Card {
   noteId?: string
   /** Zum späteren Bearbeiten gemerkt */
   flagged?: boolean
+  /** Multiple Choice (src/choice.ts): keine, eine oder mehrere richtig; `back` ist dann eine optionale Erklärung */
+  choices?: Choice[]
 }
 export interface Book { id: string; title: string; author: string; rating: number; status: BookStatus; notes: string }
 export interface DayEntry { id: string; date: string; title: string; brainDump: string; gratitude: string[] }

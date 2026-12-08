@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Target, Trash2 } from 'lucide-react'
-import { Card, Deck, Resource, quizSubjects, studyArea, subjectLink, useStore } from '../store'
+import { Card, Choice, Deck, Resource, quizSubjects, studyArea, subjectLink, useStore } from '../store'
 import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
-import { AutoText, BackLink, Empty, PageHeader, Section } from '../components/ui'
+import { AutoText, BackLink, Empty, PageHeader, Section, Segmented } from '../components/ui'
 import { CardText } from '../components/CardText'
+import { ChoiceEditor, ChoiceList, ChoiceQuiz, emptyChoices } from '../components/Choices'
+import { MIN_CHOICES, checkChoices, cleanChoices, isChoice, isComplete, shuffledOrder } from '../choice'
 import { AnswerField, type Voice } from '../components/AnswerField'
 import type { VoiceNote } from '../components/useRecorder'
 import { api } from '../api'
@@ -16,8 +18,8 @@ import { t as tr } from '../i18n'
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Nochmal', hard: 'Schwer', good: 'Gut', easy: 'Leicht' }
 
-export function newCard(deckId: string, front = '', back = ''): Card {
-  return { id: uid(), deckId, front, back, createdAt: new Date().toISOString(), ...newSchedule() }
+export function newCard(deckId: string, front = '', back = '', choices?: Choice[]): Card {
+  return { id: uid(), deckId, front, back, createdAt: new Date().toISOString(), ...newSchedule(), ...(choices && { choices }) }
 }
 
 /** Karten, die heute dran sind (fällige und bis zu 20 neue pro Stapel-Auswahl) */
@@ -141,6 +143,8 @@ export function DeckPage() {
   const [study, setStudy] = useState<string[] | null>(null)
   const [front, setFront] = useState('')
   const [back, setBack] = useState('')
+  /** null: normale Karteikarte, sonst Multiple Choice */
+  const [choices, setChoices] = useState<Choice[] | null>(null)
   const [bulk, setBulk] = useState(false)
   const [bulkText, setBulkText] = useState('')
   const frontRef = useRef<HTMLTextAreaElement>(null)
@@ -151,10 +155,14 @@ export function DeckPage() {
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
 
   const queue = studyQueue(cards)
+  const draft = { front: front.trim(), back: back.trim(), choices: choices ? cleanChoices(choices) : undefined }
+  // Eine einzige ausgefüllte Zeile darf nicht als normale Karte durchrutschen
+  const canAdd = isComplete(draft) && (!choices || draft.choices!.length >= MIN_CHOICES)
   const addOne = () => {
-    if (!front.trim() || !back.trim()) return
-    add('cards', newCard(deck.id, front.trim(), back.trim()))
+    if (!canAdd) return
+    add('cards', newCard(deck.id, draft.front, draft.back, draft.choices))
     setFront(''); setBack('')
+    if (choices) setChoices(emptyChoices())
     frontRef.current?.focus()
   }
   /** Eine Karte pro Zeile: „Frage :: Antwort“ (auch Tab als Trenner, wie beim Export aus Anki oder Tabellen) */
@@ -207,14 +215,20 @@ export function DeckPage() {
           </div>
         ) : (
           <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addOne() } }}>
+            <div className="card-kind">
+              <Segmented radio label={tr('Art der Karte')} value={choices ? 'choice' : 'text'}
+                options={[{ value: 'text', label: tr('Karteikarte') }, { value: 'choice', label: tr('Multiple Choice') }]}
+                onChange={v => setChoices(v === 'choice' ? emptyChoices() : null)} />
+            </div>
             <label className="field-label">{tr('Frage')}<textarea ref={frontRef} rows={2} value={front} onChange={e => setFront(e.target.value)} /></label>
-            <label className="field-label">{tr('Antwort')}<textarea rows={4} value={back} onChange={e => setBack(e.target.value)} placeholder={tr('Kernaussage zuerst. Leerzeile, dann Details als Liste.')} /></label>
+            {choices && <ChoiceEditor choices={choices} onChange={setChoices} />}
+            <label className="field-label">{choices ? tr('Erklärung (optional)') : tr('Antwort')}<textarea rows={choices ? 2 : 4} value={back} onChange={e => setBack(e.target.value)} placeholder={choices ? '' : tr('Kernaussage zuerst. Leerzeile, dann Details als Liste.')} /></label>
             <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen, ```mermaid für Diagramme')}</p>
             {front.includes('```mermaid') && <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={front} /></div>}
             {back.trim() && <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={back} /></div>}
             <div className="form-actions">
               <span className="muted small">{tr('Mit ⌘/Strg + Enter hinzufügen')}</span>
-              <button className="btn primary" disabled={!front.trim() || !back.trim()} onClick={addOne}>{tr('Karte hinzufügen')}</button>
+              <button className="btn primary" disabled={!canAdd} onClick={addOne}>{tr('Karte hinzufügen')}</button>
             </div>
           </div>
         )}
@@ -247,25 +261,31 @@ function FlagButton({ card }: { card: Card }) {
 function CardRow({ card: c, context }: { card: Card; context?: string }) {
   const { patch, update } = useStore()
   const [editing, setEditing] = useState(false)
-  const open = editing || !c.front.trim() || !c.back.trim()
+  const open = editing || !isComplete(c)
   return (
     <div className="card-row">
       {open ? (
         <div className="card-edit">
           <AutoText minRows={1} value={c.front} onChange={front => { setEditing(true); patch('cards', c.id, { front }) }} placeholder={tr('Frage')} />
-          <AutoText minRows={3} value={c.back} onChange={back => { setEditing(true); patch('cards', c.id, { back }) }} placeholder={tr('Antwort')} />
+          {isChoice(c) && <ChoiceEditor choices={c.choices} onChange={choices => { setEditing(true); patch('cards', c.id, { choices }) }} />}
+          <AutoText minRows={isChoice(c) ? 1 : 3} value={c.back} onChange={back => { setEditing(true); patch('cards', c.id, { back }) }} placeholder={isChoice(c) ? tr('Erklärung (optional)') : tr('Antwort')} />
         </div>
       ) : (
         <div className="card-view">
           {context && <div className="muted small">{context}</div>}
           <CardText text={c.front} className="card-question" />
+          {isChoice(c) && <ChoiceList choices={c.choices} />}
           <CardText text={c.back} />
         </div>
       )}
       <div className="card-row-meta">
         <span className={`small ${isDue(c) ? 'quiz-due' : 'muted'}`}>{isNew(c) ? tr('Neu') : dueLabel(c.due)}</span>
         <FlagButton card={c} />
-        <button className="icon-btn" aria-label={editing ? tr('Fertig') : tr('Karte bearbeiten')} onClick={() => setEditing(!editing)}>
+        <button className="icon-btn" aria-label={editing ? tr('Fertig') : tr('Karte bearbeiten')} onClick={() => {
+          // Beim Fertigstellen leere Antwortzeilen entfernen, solange genug übrig bleiben
+          if (editing && isChoice(c) && cleanChoices(c.choices).length >= MIN_CHOICES) patch('cards', c.id, { choices: cleanChoices(c.choices) })
+          setEditing(!editing)
+        }}>
           {editing ? <Check size={15} /> : <Pencil size={15} />}
         </button>
         <button className="icon-btn" aria-label={tr('Karte löschen')} onClick={() => update(d => { d.cards = d.cards.filter(x => x.id !== c.id) })}><Trash2 size={15} /></button>
@@ -286,7 +306,9 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const [shown, setShown] = useState(() => new Date())
   const [stats, setStats] = useState({ done: 0, again: 0 })
   /** Entwurf, solange die aktuelle Karte bearbeitet wird; die Planung bleibt dabei unverändert */
-  const [draft, setDraft] = useState<{ front: string; back: string } | null>(null)
+  const [draft, setDraft] = useState<{ front: string; back: string; choices?: Choice[] } | null>(null)
+  /** Angekreuzte Antworten (Positionen in `card.choices`) */
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   // Abschreiben über Groq, wenn angemeldet und ein Key mit Kontingent da ist
   const { auth } = useSync()
   const [voice, setVoice] = useState<Voice>({ groq: false, usedUp: false })
@@ -301,6 +323,11 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const total = ids.length
   const card = db.cards.find(c => c.id === queue[0])
   const deck = db.decks.find(d => d.id === card?.deckId)
+  const choices = card && isChoice(card) ? card.choices : null
+  // Bei jedem Erscheinen neu gemischt
+  const order = useMemo(() => shuffledOrder(choices?.length ?? 0), [card?.id, shown, choices?.length])
+  const answeredRight = choices ? checkChoices(choices, selected).correct : null
+  const toggle = (i: number) => setSelected(s => { const next = new Set(s); if (!next.delete(i)) next.add(i); return next })
 
   const grade = (g: Grade) => {
     if (!card) return
@@ -310,20 +337,24 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
     const gap = minutes <= 2 ? 3 : 6
     setQueue(q => learning ? [...q.slice(1, 1 + gap), card.id, ...q.slice(1 + gap)] : q.slice(1))
     setStats(s => ({ done: s.done + (learning ? 0 : 1), again: s.again + (g === 'again' ? 1 : 0) }))
-    setRevealed(false); setAnswer(''); setNote(SILENT); setShown(new Date())
+    setRevealed(false); setAnswer(''); setSelected(new Set()); setNote(SILENT); setShown(new Date())
   }
 
-  const startEdit = () => { if (card) setDraft({ front: card.front, back: card.back }) }
-  const canSave = !!draft?.front.trim() && !!draft.back.trim()
+  const startEdit = () => { if (card) setDraft({ front: card.front, back: card.back, choices: choices ?? undefined }) }
+  const edited = draft && { front: draft.front.trim(), back: draft.back.trim(), ...(draft.choices && { choices: cleanChoices(draft.choices) }) }
+  const canSave = !!edited && isComplete(edited) && (!draft?.choices || edited.choices!.length >= MIN_CHOICES)
   const saveEdit = () => {
-    if (!card || !draft || !canSave) return
-    patch('cards', card.id, { front: draft.front.trim(), back: draft.back.trim() })
+    if (!card || !edited || !canSave) return
+    patch('cards', card.id, edited)
+    // Geänderte Antworten: Kreuze zeigen sonst auf die falschen Zeilen
+    if (JSON.stringify(edited.choices) !== JSON.stringify(card.choices)) { setSelected(new Set()); setRevealed(false) }
     setDraft(null)
   }
   const toggleFlag = () => { if (card) patch('cards', card.id, { flagged: !card.flagged }) }
 
-  const state = useRef({ revealed, card, grade, editing: !!draft, startEdit, toggleFlag })
-  state.current = { revealed, card, grade, editing: !!draft, startEdit, toggleFlag }
+  const keys = { revealed, card, grade, editing: !!draft, startEdit, toggleFlag, order, toggle, answeredRight }
+  const state = useRef(keys)
+  state.current = keys
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -339,9 +370,10 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
       if (plain && e.key.toLowerCase() === 'e') { e.preventDefault(); return s.startEdit() }
       if (plain && e.key.toLowerCase() === 'm') return s.toggleFlag()
       if (!s.revealed) {
+        if (plain && s.order[Number(e.key) - 1] !== undefined) return s.toggle(s.order[Number(e.key) - 1])
         if ((e.key === ' ' && !typing) || (e.key === 'Enter' && (!typing || e.metaKey || e.ctrlKey))) { e.preventDefault(); setRevealed(true) }
       } else if (!typing && e.key >= '1' && e.key <= '4') s.grade(GRADES[Number(e.key) - 1])
-      else if (!typing && e.key === ' ') { e.preventDefault(); s.grade('good') }
+      else if (!typing && e.key === ' ') { e.preventDefault(); s.grade(s.answeredRight === false ? 'again' : 'good') }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -374,7 +406,8 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         {draft ? (
           <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); saveEdit() } }}>
             <label className="field-label">{tr('Frage')}<textarea rows={2} value={draft.front} autoFocus onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} onChange={e => setDraft({ ...draft, front: e.target.value })} /></label>
-            <label className="field-label">{tr('Antwort')}<textarea rows={8} value={draft.back} onChange={e => setDraft({ ...draft, back: e.target.value })} /></label>
+            {draft.choices && <ChoiceEditor choices={draft.choices} onChange={c => setDraft({ ...draft, choices: c })} />}
+            <label className="field-label">{draft.choices ? tr('Erklärung (optional)') : tr('Antwort')}<textarea rows={draft.choices ? 3 : 8} value={draft.back} onChange={e => setDraft({ ...draft, back: e.target.value })} /></label>
             <p className="format-hint">{tr('Formatierung: **fett**, `Code`, „- “ für Aufzählungen, „1. “ für Reihenfolgen, ```mermaid für Diagramme')}</p>
             {`${draft.front}\n${draft.back}`.includes('```mermaid') && (
               <div className="card-preview"><div className="study-label">{tr('Vorschau')}</div><CardText text={draft.front} /><CardText text={draft.back} /></div>
@@ -393,7 +426,10 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
             </div>
           </div>
           <CardText text={card.front} className="study-question" />
-          {!revealed ? (
+          {choices ? (<>
+            <ChoiceQuiz choices={choices} order={order} selected={selected} revealed={revealed} onToggle={toggle} onReveal={() => setRevealed(true)} />
+            {revealed && card.back.trim() && <CardText text={card.back} className="choice-explain" />}
+          </>) : !revealed ? (
             <>
               <AnswerField value={answer} onChange={forThisCard(setAnswer)} onReveal={() => setRevealed(true)}
                 question={card.front} voice={voice} note={note} onNote={forThisCard(setNote)} onQuota={() => setVoice({ groq: false, usedUp: true })} />
@@ -416,7 +452,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
       {revealed && !draft && (
         <div className="grade-row" role="group" aria-label={tr('Wie gut wusstest du es?')}>
           {GRADES.map((g, i) => (
-            <button key={g} className={`grade grade-${g}`} onClick={() => grade(g)}>
+            <button key={g} className={`grade grade-${g} ${answeredRight !== null && g === (answeredRight ? 'good' : 'again') ? 'suggested' : ''}`} onClick={() => grade(g)}>
               <span className="grade-name">{tr(GRADE_LABEL[g])}</span>
               <span className="grade-next">{intervalLabel(card, g, shown)}</span>
               <kbd>{i + 1}</kbd>
