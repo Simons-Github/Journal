@@ -409,3 +409,12 @@ export function updateCards(d: Data, inputs: CardPatch[]): Change<{ updated: num
   if (problems.length) throw new OpError(`Keine Karte geändert. ${problems.join('; ')}`)
   return { data: withKey(d, 'cards', cards.map(c => next.get(c.id) ?? c)), result: { updated: next.size } }
 }
+
+/** Entfernt die Karten samt Lernstand. Fehlt eine ID, wird nichts gelöscht. */
+export function deleteCards(d: Data, ids: string[]): Change<{ deleted: { id: string; front: string }[] }> {
+  if (!ids.length) throw new OpError('Keine Karten angegeben')
+  const cards = list<Card>(d, 'cards')
+  const gone = new Set(ids)
+  const deleted = [...gone].map(id => ({ id, front: find(cards, id, 'Karte').front }))
+  return { data: withKey(d, 'cards', cards.filter(c => !gone.has(c.id))), result: { deleted } }
+}

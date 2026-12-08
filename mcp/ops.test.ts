@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data, updateCards, addSubject, listSubjects, updateDeck, updateSubject } from './ops.js'
+import { OpError, addGoal, addProject, addCards, addDeck, addTasks, deleteTask, listDecks, listProjects, listTasks, updateGoal, updateProject, updateTask, type Data, updateCards, deleteCards, addSubject, listSubjects, updateDeck, updateSubject } from './ops.js'
 
 const base = (): Data => ({
   name: 'x',
@@ -188,6 +188,18 @@ describe('updating cards', () => {
   it('changes nothing if one card breaks the rules', () => {
     const { data, studied, second } = setup()
     expect(() => updateCards(data, [{ id: studied.id, back: 'gut' }, { id: second.id, back: '- Liste' }])).toThrow(/Keine Karte geändert\. Karte 2: /)
+  })
+
+  it('deletes only the named cards, counting a repeated id once', () => {
+    const { data, studied, second } = setup()
+    const out = deleteCards(data, [studied.id, studied.id])
+    expect(out.data.cards).toEqual([second])
+    expect(out.result.deleted).toEqual([{ id: studied.id, front: 'a?' }])
+  })
+
+  it('deletes nothing if one id is unknown', () => {
+    const { data, studied } = setup()
+    expect(() => deleteCards(data, [studied.id, 'nope'])).toThrow('gibt es nicht')
   })
 
   it.each([
