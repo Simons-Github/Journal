@@ -822,4 +822,6 @@ const EN: Record<string, string> = {
   'Gemerkte Karten bearbeiten': 'Edit bookmarked cards',
   'Das Diagramm lässt sich nicht zeichnen:': 'The diagram cannot be drawn:',
   'Diagramm': 'Diagram',
+  'Weiter': 'Next',
+  'Nichts geplant.': 'Nothing planned.',
 }

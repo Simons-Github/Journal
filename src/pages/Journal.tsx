@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { Plus } from 'lucide-react'
 import { EVENING_CHECKS, WEEK_CHECKS, habitRate, useStore } from '../store'
 import { addDays, fmtDate, startOfWeek, today, uid, weekday } from '../utils'
 import { useEditor } from '../components/Editor'
@@ -60,13 +61,13 @@ function EntryViews({ items, base, empty, showHabits = true }: { items: Entry[];
     <>
       <Tabs tabs={ENTRY_VIEWS} value={view} onChange={setView} />
       {view === 'Liste' && (
-        <div className="list">
+        <div className="group"><div className="list">
           {items.map(e => (
             <Link key={e.id} to={`${base}/${e.id}`} className="list-row">
               <span>{title(e)}</span><span className="muted small">{weekday(e.date)}, {fmtDate(e.date)}</span>
             </Link>
           ))}
-        </div>
+        </div></div>
       )}
       {view === 'Galerie' && (
         <div className="gallery">
@@ -80,15 +81,15 @@ function EntryViews({ items, base, empty, showHabits = true }: { items: Entry[];
         </div>
       )}
       {view === 'Tabelle' && (
-        <div className="table-wrap">
-          <table className="db-table">
+        <div className="group table-wrap">
+          <table className="db-table stack-table">
             <thead><tr><th>Name</th><th>{tr('Datum')}</th>{showHabits && <th>Habits</th>}<th>{tr('Notiz')}</th></tr></thead>
             <tbody>
               {items.map(e => (
                 <tr key={e.id}>
                   <td className="strong"><Link to={`${base}/${e.id}`}>{title(e)}</Link></td>
                   <td className="nowrap">{fmtDate(e.date)}</td>
-                  {showHabits && <td><Progress value={habitRate(db, e.date)} /></td>}
+                  {showHabits && <td data-label="Habits"><Progress value={habitRate(db, e.date)} /></td>}
                   <td className="muted small">{e.preview.slice(0, 80)}</td>
                 </tr>
               ))}
@@ -111,8 +112,8 @@ export function MorningList() {
   const items = [...db.days].sort((x, y) => y.date.localeCompare(x.date)).map(d => ({ ...d, preview: d.brainDump }))
   return (
     <>
-      <PageHeader icon="☀️" title="Morning" cover="morning" />
-      <div className="toolbar"><button className="btn primary" onClick={a.newDay}>{tr('Neuer Eintrag')}</button></div>
+      <PageHeader icon="☀️" title="Morning" cover="morning"
+        actions={<button className="btn primary" onClick={a.newDay}><Plus size={16} />{tr('Neuer Eintrag')}</button>} />
       <EntryViews items={items} base="/morgen" empty="Noch keine Tage. Starte mit „Neuer Tag“." />
     </>
   )
@@ -178,8 +179,8 @@ export function EveningList() {
   const items = [...db.evenings].sort((x, y) => y.date.localeCompare(x.date)).map(d => ({ ...d, preview: d.brainDump }))
   return (
     <>
-      <PageHeader icon="🌙" title="Evening" cover="evening" />
-      <div className="toolbar"><button className="btn primary" onClick={a.newEvening}>{tr('Neuer Eintrag')}</button></div>
+      <PageHeader icon="🌙" title="Evening" cover="evening"
+        actions={<button className="btn primary" onClick={a.newEvening}><Plus size={16} />{tr('Neuer Eintrag')}</button>} />
       <EntryViews items={items} base="/abend" empty="Noch keine Abende. Starte mit „Neuer Abend“." />
     </>
   )
@@ -235,8 +236,8 @@ export function WeekList() {
   const items = [...db.weeks].sort((x, y) => y.date.localeCompare(x.date)).map(d => ({ ...d, preview: d.wentWell }))
   return (
     <>
-      <PageHeader icon="🗓️" title="Weekly Review" cover="week" />
-      <div className="toolbar"><button className="btn primary" onClick={a.newWeek}>{tr('Neuer Weekly Review')}</button></div>
+      <PageHeader icon="🗓️" title="Weekly Review" cover="week"
+        actions={<button className="btn primary" onClick={a.newWeek}><Plus size={16} />{tr('Neuer Weekly Review')}</button>} />
       <EntryViews showHabits={false} items={items} base="/woche" empty="Noch keine Wochen. Starte mit „Neue Woche“." />
     </>
   )

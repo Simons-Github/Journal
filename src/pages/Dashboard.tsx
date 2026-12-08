@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, CalendarRange, Moon, NotebookPen, Plus, Sun } from 'lucide-react'
 import { PRIORITIES, useStore } from '../store'
@@ -7,7 +7,7 @@ import { useEditor } from '../components/Editor'
 import { HabitChart, HabitChecklist } from '../components/Habits'
 import { ProjectTable } from '../components/Boards'
 import { TaskList } from '../components/TaskList'
-import { Check, Empty, Pill, Section, Tabs } from '../components/ui'
+import { Check, Empty, Pill, Section, Tabs, useSize } from '../components/ui'
 import { dueQueue } from '../srs'
 import { useJournalActions } from './Journal'
 import { locale, t as tr } from '../i18n'
@@ -182,20 +182,6 @@ function Ring({ value }: { value: number }) {
       <circle cx="32" cy="32" r={r} className="ring-value" strokeDasharray={c} strokeDashoffset={c * (1 - value)} transform="rotate(-90 32 32)" />
     </svg>
   )
-}
-
-/** Misst ein Element, damit SVG-Beschriftungen in echter Pixelgröße bleiben */
-function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [size, setSize] = useState({ w: 0, h: 0 })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, size] as const
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { BookStatus, useStore } from '../store'
 import { useEditor } from '../components/Editor'
 import { AddRow, PageHeader, Pill, Section, Stars, Tabs, statusTone } from '../components/ui'
@@ -14,7 +15,7 @@ export default function Books() {
   const books = v === 'Nach Bewertung' ? [...db.books].sort((a, b) => b.rating - a.rating) : db.books
 
   const card = (b: typeof books[number]) => (
-    <div key={b.id} role="button" tabIndex={0} className="gallery-card book" onClick={() => ed.open('book', b.id)}
+    <div key={b.id} role="button" tabIndex={0} className="book" onClick={() => ed.open('book', b.id)}
       onKeyDown={e => { if (e.key === 'Enter') ed.open('book', b.id) }}>
       <div className={`book-cover status-${b.status === 'Fertig' ? 'done' : b.status === 'Am Lesen' ? 'reading' : 'idea'}`}><span>{b.title || t('Neues Buch')}</span></div>
       <div className="gc-title">{b.title || t('Unbenannt')}</div>
@@ -26,10 +27,11 @@ export default function Books() {
 
   return (
     <>
-      <PageHeader icon="📕" title="Books" cover="books" />
-      <Section title="Bibliothek" icon="📚" actions={<button className="chip" onClick={() => ed.createBook()}>+ {t('Buch')}</button>}>
+      <PageHeader icon="📕" title="Books" cover="books"
+        actions={<button className="btn primary" onClick={() => ed.createBook()}><Plus size={16} />{t('Neues Buch')}</button>} />
+      <Section plain>
         <Tabs tabs={VIEWS} value={v} onChange={setV} />
-        {(v === 'Regal' || v === 'Nach Bewertung') && <div className="gallery">{books.map(card)}</div>}
+        {(v === 'Regal' || v === 'Nach Bewertung') && <div className="shelf">{books.map(card)}</div>}
         {v === 'Nach Status' && (
           <div className="board">
             {STATUS.map(s => (
@@ -47,8 +49,8 @@ export default function Books() {
           </div>
         )}
         {v === 'Tabelle' && (
-          <div className="table-wrap">
-            <table className="db-table">
+          <div className="group table-wrap">
+            <table className="db-table stack-table">
               <thead><tr><th>{t('Titel')}</th><th>{t('Autor')}</th><th>Status</th><th>{t('Bewertung')}</th></tr></thead>
               <tbody>
                 {books.map(b => (

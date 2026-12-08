@@ -1,10 +1,12 @@
-import { Fragment, ReactNode, useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router'
-import { Ellipsis, House, ListChecks, Monitor, Moon, Repeat, Settings as SettingsIcon, Sun, Sunrise, X } from 'lucide-react'
+import { Fragment, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router'
+import { ChevronLeft, Ellipsis, House, ListChecks, Monitor, Moon, Repeat, Settings as SettingsIcon, Sun, Sunrise, X } from 'lucide-react'
 import { StoreProvider } from './store'
 import { EditorProvider } from './components/Editor'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Assistant } from './components/Assistant'
+import { leaveBehind, useSheetDrag } from './components/motion'
+import { parentOf } from './components/ui'
 import Dashboard from './pages/Dashboard'
 import GoalSetting from './pages/GoalSetting'
 import AreasResources, { AreaPage } from './pages/AreasResources'
@@ -18,7 +20,7 @@ import School from './pages/School'
 import Books from './pages/Books'
 import Quiz, { DeckPage } from './pages/Quiz'
 import Settings from './pages/Settings'
-import { HOME, NAV } from './nav'
+import { HOME, NAV, navFor } from './nav'
 import { SyncProvider, statusLabel, useSync } from './sync'
 import { ThemeMode, ThemeProvider, useTheme } from './theme'
 import { LANGS, LangProvider, locale, t, useLang } from './i18n'
@@ -136,22 +138,54 @@ function MobileNav() {
           <Ellipsis size={21} strokeWidth={1.8} /><span>More</span>
         </button>
       </nav>
-      {open && (
-        <div className="sheet-backdrop" onClick={() => setOpen(false)}>
-          <div className="sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Navigation">
-            <div className="sheet-head">
-              <span className="brand-name">Journal</span>
-              <button className="icon-btn" onClick={() => setOpen(false)} aria-label={t('Schließen')}><X size={20} /></button>
-            </div>
-            <nav className="nav"><NavList onNavigate={() => setOpen(false)} /></nav>
-            <div className="sidebar-foot">
-              <SyncFooter onNavigate={() => setOpen(false)} />
-              <div className="switches"><ThemeSwitch /><LangSwitch /></div>
-            </div>
-          </div>
-        </div>
-      )}
+      {open && <MoreSheet onClose={() => setOpen(false)} />}
     </>
+  )
+}
+
+function MoreSheet({ onClose }: { onClose: () => void }) {
+  const backdrop = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  useSheetDrag(sheet, onClose)
+  useLayoutEffect(() => { const el = backdrop.current!; return () => leaveBehind(el) }, [])
+  return (
+    <div ref={backdrop} className="sheet-backdrop" onClick={onClose}>
+      <div ref={sheet} className="sheet" onClick={e => e.stopPropagation()} role="dialog" aria-label="Navigation">
+        <div className="sheet-grab" data-grab aria-hidden />
+        <div className="sheet-head" data-grab>
+          <span className="brand-name">Journal</span>
+          <button className="modal-close" onClick={onClose} aria-label={t('Schließen')}><X size={17} strokeWidth={2.2} /></button>
+        </div>
+        <nav className="nav"><NavList onNavigate={onClose} /></nav>
+        <div className="sidebar-foot">
+          <SyncFooter onNavigate={onClose} />
+          <div className="switches"><ThemeSwitch /><LangSwitch /></div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Handy: Ist der große Titel weggescrollt, übernimmt eine schmale Leiste oben; Tippen führt nach oben */
+function NavBar() {
+  const { pathname } = useLocation()
+  const [title, setTitle] = useState('')
+  const back = parentOf(pathname)
+  useEffect(() => {
+    const check = () => {
+      const el = document.querySelector<HTMLElement>('.content .page-title, .content .page-title-input, .content .greeting')
+      if (!el || el.getBoundingClientRect().bottom > 12) return setTitle('')
+      setTitle(el instanceof HTMLInputElement ? el.value : el.matches('.greeting') ? HOME.label : el.textContent || navFor(pathname)?.label || '')
+    }
+    check()
+    window.addEventListener('scroll', check, { passive: true })
+    return () => window.removeEventListener('scroll', check)
+  }, [pathname])
+  return (
+    <div className={`navbar ${title ? 'on' : ''}`} aria-hidden={!title}>
+      {back && <Link to={back.to} className="navbar-back"><ChevronLeft size={20} />{back.label}</Link>}
+      <button className="navbar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>{title}</button>
+    </div>
   )
 }
 
@@ -210,6 +244,7 @@ function Shell() {
           </div>
         </main>
       </div>
+      <NavBar />
       <MobileNav />
       <Assistant />
     </div>

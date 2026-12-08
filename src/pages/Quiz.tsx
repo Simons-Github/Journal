@@ -4,7 +4,7 @@ import { ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Target, Trash2 
 import { Card, Deck, Resource, quizSubjects, studyArea, subjectLink, useStore } from '../store'
 import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
-import { AutoText, Empty, PageHeader, Section } from '../components/ui'
+import { AutoText, BackLink, Empty, PageHeader, Section } from '../components/ui'
 import { CardText } from '../components/CardText'
 import { useEditor } from '../components/Editor'
 import { useHoldDrag } from '../components/useHoldDrag'
@@ -105,7 +105,7 @@ export default function Quiz() {
           : <Empty>{db.cards.length ? 'Für heute bist du durch. Komm morgen wieder.' : 'Lege einen Stapel an und füge Karten hinzu, dann beginnt die Wiederholung.'}</Empty>}
       </Section>
 
-      <Section title="Stapel" actions={<button className="chip" onClick={createSubject}>+ {tr('Neues Fach')}</button>}>
+      <Section title="Stapel" plain actions={<button className="chip" onClick={createSubject}>+ {tr('Neues Fach')}</button>}>
         {subjects.map(subjectGroup)}
         <div className={`drop-zone ${drag?.over === '' ? 'over' : ''}`} data-drop={subjects.length > 0 ? '' : undefined}>
           {subjects.length > 0 && <div className="subject-head"><h3 className="subject-name muted">{tr('Ohne Fach')}</h3></div>}
@@ -171,7 +171,7 @@ export function DeckPage() {
 
   return (
     <>
-      <Link to="/quiz" className="back-link"><ArrowLeft size={15} />{tr('Quiz')}</Link>
+      <BackLink to="/quiz" label={tr('Quiz')} />
       <header className="page-header">
         <input className="page-title page-title-input" value={deck.name} placeholder={tr('Name des Stapels')} autoFocus={!deck.name}
           aria-label={tr('Name des Stapels')} onChange={e => patch('decks', deck.id, { name: e.target.value })} />
@@ -334,6 +334,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
     const next = db.cards.filter(c => !isDue(c)).map(c => c.due).sort()[0]
     return (
       <div className="study study-done">
+        <span className="done-mark" aria-hidden><Check size={34} strokeWidth={2.4} /></span>
         <h1 className="page-title">{tr('Geschafft')}</h1>
         <p className="lead">{tr('{n} Karten gelernt.', { n: stats.done })}{stats.again > 0 && ' ' + tr('{n} davon brauchten einen zweiten Anlauf.', { n: stats.again })}</p>
         {next && <p className="muted">{tr('Die nächste Karte ist {date} dran.', { date: dueLabel(next) || fmtDate(next) })}</p>}
@@ -350,9 +351,9 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         <span className="muted small">{deck ? `${deck.icon} ${deck.name}` : ''}</span>
         <span className="muted small study-count">{Math.min(stats.done + 1, total)} / {total}</span>
       </div>
-      <div className="study-bar"><span style={{ width: `${(stats.done / total) * 100}%` }} /></div>
+      <div className="study-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={stats.done}><span style={{ transform: `scaleX(${stats.done / total})` }} /></div>
 
-      <div className="study-card">
+      <div className="study-card" key={card.id}>
         {draft ? (
           <div className="card-form" onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); saveEdit() } }}>
             <label className="field-label">{tr('Frage')}<textarea rows={2} value={draft.front} autoFocus onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} onChange={e => setDraft({ ...draft, front: e.target.value })} /></label>

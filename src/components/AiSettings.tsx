@@ -31,7 +31,7 @@ export function AiSettings() {
 
   return (
     <div id="ki" ref={ref}>
-      <Section title="KI-Assistent" icon="✨">
+      <Section>
         <p className="ai-set-lead">
           {t('Der Assistent arbeitet mit deinen eigenen API-Keys – die Kosten laufen direkt über dein Konto beim jeweiligen Anbieter. Die Keys werden verschlüsselt gespeichert und nie wieder angezeigt, nur ihre letzten vier Zeichen.')}
         </p>
