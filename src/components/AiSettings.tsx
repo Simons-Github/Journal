@@ -6,8 +6,9 @@ import { Section } from './ui'
 import { locale, t } from '../i18n'
 
 const PROVIDERS: { id: AiProvider; name: string; use: string; required: boolean; href: string; where: string }[] = [
-  { id: 'anthropic', name: 'Anthropic (Claude)', use: 'Chat, Task-Vorschläge und Kurs-Import aus Dateien, Text und Links', required: true, href: 'https://platform.claude.com/settings/keys', where: 'Claude Console → API Keys' },
+  { id: 'anthropic', name: 'Anthropic (Claude)', use: 'Chat, Task-Vorschläge und Kurs-Import aus Dateien, Text und Links', required: false, href: 'https://platform.claude.com/settings/keys', where: 'Claude Console → API Keys' },
   { id: 'gemini', name: 'Google Gemini', use: 'Kurs-Import aus einzelnen YouTube-Videos', required: false, href: 'https://aistudio.google.com/apikey', where: 'Google AI Studio → API Keys' },
+  { id: 'groq', name: 'Groq (Whisper)', use: 'Assistent (ohne Anthropic-Key) und Spracheingabe im Quiz; die Inhalte dafür gehen an Groq', required: false, href: 'https://console.groq.com/keys', where: 'Groq Console → API Keys' },
   { id: 'youtube', name: 'YouTube Data API', use: 'Kurs-Import aus YouTube-Playlists', required: false, href: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', where: 'Google Cloud Console → YouTube Data API v3 aktivieren → Anmeldedaten' },
 ]
 

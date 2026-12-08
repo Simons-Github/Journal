@@ -11,6 +11,8 @@ const PRICES: Record<string, { input: number; output: number }> = {
   // Gemini (Video-Eingabe; Ausgabe inkl. Denk-Tokens). 3.8 Flash: Einführungspreis bis Ende 2026
   'gemini-3.5-flash-lite': { input: 0.30, output: 2.50 },
   'gemini-3.8-flash': { input: 0.75, output: 3.75 },
+  // Groq mit eigenem Key (Schätzung; im Free-Plan kostet es nichts)
+  'openai/gpt-oss-120b': { input: 0.15, output: 0.60 },
 }
 /** Unbekanntes Modell: lieber zu hoch schätzen */
 export const priceOf = (model: string) => PRICES[model] ?? PRICES['claude-opus-5-5']

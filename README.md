@@ -16,7 +16,8 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Habit tracker with streaks and a 30-day chart
 - Notes, study notes with review dates and a book list
 - Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition with FSRS, the scheduler behind Anki, including learning steps in minutes; cards can be generated through MCP
-- Optional AI assistant that searches your notes and suggests tasks, using your own API key
+- Voice input for quiz answers: your browser’s dictation, or Whisper through Groq when you are signed in
+- AI assistant that searches your notes and suggests tasks, with Claude (your Anthropic key) or an open model on Groq (your key or the shared one)
 - Optional AI course import that turns a PDF, web page or YouTube course into a project with dated tasks
 - MCP server: let Claude Code or another agent add and change tasks, projects and goals, or generate flashcards, from chat, without a deploy
 - English and German interface
@@ -34,7 +35,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 | Backend | Express, deployed as a single Vercel Function under `/api` |
 | Database | PostgreSQL (Neon), Prisma 7 |
 | Auth | JWT in an httpOnly cookie, bcrypt, Zod for input validation, hashed personal access tokens for agents |
-| AI | Anthropic SDK, optionally Gemini and the YouTube Data API for course import |
+| AI | Anthropic SDK, Groq (assistant, voice input), optionally Gemini and the YouTube Data API for course import |
 | Spaced repetition | FSRS 6 via [`ts-fsrs`](https://github.com/open-spaced-repetition/ts-fsrs) |
 | Agents | MCP over Streamable HTTP (`@modelcontextprotocol/sdk`) |
 | Tooling | Vitest, GitHub Actions, Vercel |
@@ -56,7 +57,7 @@ Every change is written to `localStorage` right away, so the app works offline a
 
 I store the workspace as one JSON document per user (up to 4 MB) instead of separate tables for tasks, notes and habits. That keeps sync, export and import simple, and I don't need a migration for every UI change. The downside is that the server can't query inside the data, and conflicts are resolved for the whole workspace, not per entry. To make mistakes recoverable, the server keeps the last 50 versions and takes a snapshot before imports, restores and conflicts.
 
-The AI features use the user's own API key. Keys are encrypted with AES-256-GCM and never sent back to the browser. When the assistant reads a course page from a pasted link, the server only connects to public addresses and checks every redirect, so it can't be used to reach internal services (SSRF).
+AI features run with the user's own API key or, for the assistant and voice input, with the operator's shared Groq key (see below). Users' keys are encrypted with AES-256-GCM and never sent back to the browser. When the assistant reads a course page from a pasted link, the server only connects to public addresses and checks every redirect, so it can't be used to reach internal services (SSRF).
 
 ## Quiz and spaced repetition
 
@@ -80,6 +81,24 @@ Cards created through MCP have to follow this: key answer first, at most 7 flat 
 Scheduling uses [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) (version 6) through `ts-fsrs`, the same family of algorithms as in Anki and RemNote. For every card it estimates stability (how long you will remember it) and difficulty, and plans the next review for about 90 % recall (`REQUEST_RETENTION` in [`src/srs.ts`](src/srs.ts)). The Anki defaults apply: new cards go through 1 and 10 minute learning steps, forgotten cards through a 10 minute relearning step, then intervals are in days with a little fuzz. The buttons show the next interval, which is the one that is saved. Cards in a learning step return after a few other cards in the same session, and stay due today if you stop early.
 
 Left out on purpose: optimising the FSRS parameters from your own history, which would need a review log (the workspace is capped at 4 MB), and a setting for the target retention.
+
+### Answering by voice
+
+The answer field grows with your text up to nine lines and then scrolls. You can type or dictate. Without an account the app uses the speech recognition built into the browser. Signed in with a Groq key available (your own or the server’s), it records up to two minutes and has Whisper transcribe the clip, with the question as context so technical terms come out right. The server passes the audio on and does not store it.
+
+Both paths drop filler sounds and understand three spoken commands, without any AI: "new line", "new paragraph" and "bullet point" (in German "neue Zeile", "neuer Absatz" and "Stichpunkt"). The rules are in [`src/dictation.ts`](src/dictation.ts).
+
+## The AI assistant and API keys
+
+| You have | Assistant | Voice input |
+| --- | --- | --- |
+| no key of your own | shared Groq key, if the operator set one | shared Groq key, else browser dictation |
+| a Groq key | your Groq key | your Groq key |
+| an Anthropic key | Claude | as above (Claude does not transcribe audio) |
+
+The operator can share one Groq key with every signed-in user (`GROQ_API_KEY`). The browser never sees it. The server counts all use of that key and stops before Groq’s free quota is reached; after that the app asks for your own key and voice input falls back to the browser. This limit is a safeguard, not a billing guarantee: only a Groq account on the free plan, without a payment method, can never be charged. The free plan allows few tokens per minute, so with several people at once the assistant may have to wait.
+
+Course import needs an Anthropic key.
 
 ## Connect an agent (MCP)
 
@@ -114,15 +133,18 @@ npx prisma migrate dev
 npm run dev              # app on :5180, API on :3001
 ```
 
+To try the assistant and Whisper locally, add a free `GROQ_API_KEY` to `.env`.
+
 Environment variables, scripts and troubleshooting are in [docs/development.md](docs/development.md), deployment in [docs/deployment.md](docs/deployment.md).
 
 ## Tests
 
-`npm test` runs the Vitest suite without a database or network. It covers the date helpers and progress math, the sync rules (409 on stale versions, the size limit, backups) against the real Express app with an in-memory Prisma stand-in, the SSRF checks, the key encryption, token sign-in and the MCP endpoint (tools over HTTP, scopes, rate limit, backups) and the workspace operations the tools use. CI runs the tests and the production build.
+`npm test` runs the Vitest suite without a database or network. It covers the date helpers and progress math, the sync rules (409 on stale versions, the size limit, backups) against the real Express app with an in-memory Prisma stand-in, the SSRF checks, the key encryption, the dictation rules, the limits on the shared Groq key, the Groq chat, token sign-in and the MCP endpoint (tools over HTTP, scopes, rate limit, backups) and the workspace operations the tools use. CI runs the tests and the production build.
 
 ## Limitations
 
 - No password reset by email, since the app doesn't send emails.
+- Browser dictation depends on the browser (Firefox has none), and some browsers send the audio to their vendor.
 - Switching the language translates the interface, not your entries.
 - The MCP endpoint signs in with a personal token, not OAuth, so it works with tools that accept a custom header (Claude Code, Cursor, VS Code) but can't be added as a connector in claude.ai.
 - Agents can change tasks, projects and goals only. Notes, journal entries and habits stay out of reach on purpose.

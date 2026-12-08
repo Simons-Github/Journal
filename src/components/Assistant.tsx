@@ -199,7 +199,7 @@ export function Assistant() {
           </div>
         ) : status && !status.enabled ? (
           <div className="ai-empty">
-            <p>{t('Der Assistent arbeitet mit deinem eigenen Anthropic-API-Key – die Kosten laufen über dein Konto. Hinterlege ihn einmal in den Einstellungen.')}</p>
+            <p>{t('Der Assistent braucht einen API-Key von Groq oder Anthropic. Hinterlege ihn einmal in den Einstellungen.')}</p>
             <Link to="/einstellungen#ki" className="btn primary" onClick={() => setOpen(false)}>{t('Key hinterlegen')}</Link>
           </div>
         ) : (
@@ -214,6 +214,7 @@ export function Assistant() {
                   <div><CourseImportButton className="ai-suggestion ai-import" /></div>
                   <p className="small">{t('Gib mir einen Link zu einer Kursseite – ich lese sie und schlage Tasks vor.')}</p>
                   <p className="muted small">{t('Journal-Einträge und Habits sieht der Assistent nicht.')}</p>
+                  {status?.provider === 'groq' && <p className="muted small">{t('Hier antwortet ein offenes Modell über Groq. Deine Fragen und was der Assistent dafür nachschlägt, gehen an Groq.')}</p>}
                 </div>
               )}
               {chat.items.map((it, i) => (
