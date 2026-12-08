@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { AlertTriangle, Check as CheckIcon, FileUp, GraduationCap, Link as LinkIcon, MonitorPlay, Play } from 'lucide-react'
 import { AiStatus, ApiError, api } from '../api'
 import { ALL_KINDS, Course, KIND_LABEL, Kind, Pace, PlannedTask, overviewNote, plan, timestampLink, totalHours } from '../course'
-import { newNote, newTask, useStore } from '../store'
+import { findStudyArea, newNote, newTask, useStore } from '../store'
 import { useSync } from '../sync'
 import { useEditor } from './Editor'
 import { Modal } from './ui'
@@ -292,7 +292,7 @@ function Review({ course, onBack, onDone }: { course: Course; onBack: () => void
   const [hours, setHours] = useState(8)
   const [kinds, setKinds] = useState<Set<Kind>>(() => new Set(ALL_KINDS))
   const [goalId, setGoalId] = useState('')
-  const [areaId, setAreaId] = useState(() => db.areas.find(a => /schule|school|studium|study/i.test(a.name))?.id ?? '')
+  const [areaId, setAreaId] = useState(() => findStudyArea(db)?.id ?? '')
   const [withNote, setWithNote] = useState(true)
   const [edits, setEdits] = useState<Record<string, Edit>>({})
 

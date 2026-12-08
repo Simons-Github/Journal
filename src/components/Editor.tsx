@@ -8,7 +8,7 @@ import { dueQueue } from '../srs'
 import { t as tr } from '../i18n'
 
 type Kind = 'task' | 'note' | 'project' | 'goal' | 'book' | 'area' | 'resource' | 'habit'
-type Open = { kind: Kind; id: string } | null
+type Open = { kind: Kind; id: string; fresh?: boolean } | null
 
 type EditorCtx = {
   open: (kind: Kind, id: string) => void
@@ -17,15 +17,20 @@ type EditorCtx = {
   createProject: (p?: { areaId?: string; goalId?: string; status?: ProjectStatus }) => void
   createGoal: (p?: { areaId?: string }) => void
   createBook: (p?: { status?: BookStatus }) => void
+  /** Fach bzw. Resource; bleibt es beim Schließen ohne Namen, wird es wieder verworfen */
+  createSubject: (p?: { areaId?: string; icon?: string }) => void
 }
 const Ctx = createContext<EditorCtx | null>(null)
 export const useEditor = () => useContext(Ctx)!
 
 export function EditorProvider({ children }: { children: ReactNode }) {
-  const { add } = useStore()
+  const { db, add, update } = useStore()
   const [cur, setCur] = useState<Open>(null)
   const open = useCallback((kind: Kind, id: string) => setCur({ kind, id }), [])
-  const close = useCallback(() => setCur(null), [])
+  const close = () => {
+    if (cur?.fresh && db.resources.some(r => r.id === cur.id && !r.name.trim())) update(d => removeSubject(d, cur.id))
+    setCur(null)
+  }
 
   const value: EditorCtx = {
     open,
@@ -34,6 +39,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     createProject: p => { const id = uid(); add('projects', { id, name: '', status: 'To Do', ...p }); open('project', id) },
     createGoal: p => { const id = uid(); add('goals', { id, title: '', done: false, why: '', ...p }); open('goal', id) },
     createBook: p => { const id = uid(); add('books', { id, title: '', author: '', rating: 0, status: 'Idee', notes: '', ...p }); open('book', id) },
+    createSubject: p => { const id = uid(); add('resources', { id, name: '', icon: '📘', ...p }); setCur({ kind: 'resource', id, fresh: true }) },
   }
 
   return (
@@ -47,7 +53,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
           {cur.kind === 'goal' && <GoalEditor id={cur.id} close={close} />}
           {cur.kind === 'book' && <BookEditor id={cur.id} close={close} />}
           {cur.kind === 'area' && <AreaEditor id={cur.id} close={close} />}
-          {cur.kind === 'resource' && <ResourceEditor id={cur.id} close={close} />}
+          {cur.kind === 'resource' && <ResourceEditor id={cur.id} close={close} fresh={cur.fresh} />}
           {cur.kind === 'habit' && <HabitEditor id={cur.id} close={close} />}
         </Modal>
       )}
@@ -55,8 +61,9 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   )
 }
 
-function TitleInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return <input autoFocus={!value} className="modal-title" value={value} placeholder={tr(placeholder)} onChange={e => onChange(e.target.value)} />
+function TitleInput({ value, onChange, placeholder, onEnter }: { value: string; onChange: (v: string) => void; placeholder: string; onEnter?: () => void }) {
+  return <input autoFocus={!value} className="modal-title" value={value} placeholder={tr(placeholder)} onChange={e => onChange(e.target.value)}
+    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onEnter?.() }} />
 }
 
 function Footer({ onDelete, ask = 'Wirklich löschen?' }: { onDelete: () => void; ask?: string }) {
@@ -295,7 +302,7 @@ function AreaEditor({ id, close }: { id: string; close: () => void }) {
   )
 }
 
-function ResourceEditor({ id, close }: { id: string; close: () => void }) {
+function ResourceEditor({ id, close, fresh }: { id: string; close: () => void; fresh?: boolean }) {
   const { db, patch, update } = useStore()
   const r = db.resources.find(x => x.id === id)
   if (!r) return null
@@ -306,19 +313,24 @@ function ResourceEditor({ id, close }: { id: string; close: () => void }) {
   const decks = db.decks.filter(d => d.resourceId === id)
   return (
     <>
-      <div className="modal-title-row"><IconInput value={r.icon} onChange={icon => set({ icon })} />
-        <TitleInput value={r.name} onChange={name => set({ name })} placeholder="Neue Resource" /></div>
-      <Prop label="Root Area"><AreaSelect value={r.areaId} onChange={areaId => set({ areaId })} /></Prop>
-      <Prop label={tr('Gehört zu')}>
-        <select value={link ? `${link.kind}:${link.id}` : ''} aria-label={tr('Gehört zu')} onChange={e => {
-          const [kind, target] = e.target.value.split(':')
-          set({ goalId: kind === 'goal' ? target : undefined, projectId: kind === 'project' ? target : undefined })
-        }}>
-          <option value="">{tr('– kein Ziel oder Projekt –')}</option>
-          {goals.length > 0 && <optgroup label={tr('Ziele')}>{goals.map(g => <option key={g.id} value={`goal:${g.id}`}>{g.title || tr('Unbenannt')}</option>)}</optgroup>}
-          {projects.length > 0 && <optgroup label={tr('Projekte')}>{projects.map(p => <option key={p.id} value={`project:${p.id}`}>{p.name || tr('Unbenannt')}</option>)}</optgroup>}
-        </select>
-      </Prop>
+      <div className="modal-eyebrow">{tr(fresh ? 'Neues Fach' : 'Fach')}</div>
+      <div className="subject-title">
+        <IconInput value={r.icon} onChange={icon => set({ icon })} />
+        <TitleInput value={r.name} onChange={name => set({ name })} placeholder="Name des Fachs" onEnter={() => { if (r.name.trim()) close() }} />
+      </div>
+      <div className="subject-fields">
+        <label className="field-label">{tr('Bereich')}<AreaSelect value={r.areaId} onChange={areaId => set({ areaId })} /></label>
+        <label className="field-label">{tr('Gehört zu')}
+          <select value={link ? `${link.kind}:${link.id}` : ''} onChange={e => {
+            const [kind, target] = e.target.value.split(':')
+            set({ goalId: kind === 'goal' ? target : undefined, projectId: kind === 'project' ? target : undefined })
+          }}>
+            <option value="">{tr('– kein Ziel oder Projekt –')}</option>
+            {goals.length > 0 && <optgroup label={tr('Ziele')}>{goals.map(g => <option key={g.id} value={`goal:${g.id}`}>{g.title || tr('Unbenannt')}</option>)}</optgroup>}
+            {projects.length > 0 && <optgroup label={tr('Projekte')}>{projects.map(p => <option key={p.id} value={`project:${p.id}`}>{p.name || tr('Unbenannt')}</option>)}</optgroup>}
+          </select>
+        </label>
+      </div>
       {decks.length > 0 && (
         <>
           <h3 className="sub">{tr('Stapel')}</h3>
@@ -327,7 +339,12 @@ function ResourceEditor({ id, close }: { id: string; close: () => void }) {
           </div>
         </>
       )}
-      <Footer ask="Wirklich löschen? Stapel, Karten und Notizen bleiben erhalten." onDelete={() => { update(d => removeSubject(d, id)); close() }} />
+      <div className="modal-footer">
+        {fresh
+          ? <button className="btn quiet" onClick={() => { update(d => removeSubject(d, id)); close() }}>{tr('Abbrechen')}</button>
+          : <button className="btn danger" onClick={() => { if (confirm(tr('Wirklich löschen? Stapel, Karten und Notizen bleiben erhalten.'))) { update(d => removeSubject(d, id)); close() } }}>{tr('Löschen')}</button>}
+        <button className="btn primary" disabled={!r.name.trim()} onClick={close}>{tr('Speichern')}</button>
+      </div>
     </>
   )
 }

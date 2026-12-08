@@ -278,8 +278,11 @@ export function habitRate(db: DB, date: string) {
 }
 
 // ---------- Fächer ----------
-/** Der Bereich fürs Lernen: „Schule/Studium“, sonst der erste */
-export const studyArea = (db: DB): Area | undefined => db.areas.find(a => /schule|school/.test(a.name.toLowerCase())) || db.areas[0]
+/** Der Bereich fürs Lernen, auch umbenannt (feste ID aus den Startdaten) oder selbst angelegt (am Namen erkannt) */
+export const findStudyArea = (db: DB): Area | undefined =>
+  db.areas.find(a => a.id === 'a-school') ?? db.areas.find(a => /schule|school|studium|study|\buni/i.test(a.name))
+/** Wie `findStudyArea`, sonst der erste Bereich */
+export const studyArea = (db: DB): Area | undefined => findStudyArea(db) ?? db.areas[0]
 
 /** Das verknüpfte Ziel oder Projekt; Verweise auf Gelöschtes zählen nicht */
 export function subjectLink(db: DB, r: Resource): { kind: 'goal' | 'project'; id: string; title: string } | undefined {

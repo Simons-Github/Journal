@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Note, useStore } from '../store'
-import { REVIEW_STEPS, addDays, dueLabel, fmtDate, isoDate, parseDate, today, uid } from '../utils'
+import { Note, studyArea, useStore } from '../store'
+import { REVIEW_STEPS, addDays, dueLabel, fmtDate, isoDate, parseDate, today } from '../utils'
 import { useEditor } from '../components/Editor'
 import { CourseImportButton } from '../components/CourseImport'
 import { GoalsByArea, ProjectBoard } from '../components/Boards'
@@ -14,10 +14,10 @@ const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag']
 const VIEWS = ['Alle', 'Heute fällig', 'Kalender', 'Morgen fällig', 'Nach Bewertung'] as const
 
 export default function School() {
-  const { db, add, patch, update } = useStore()
+  const { db, patch, update } = useStore()
   const ed = useEditor()
   const [v, setV] = useState<(typeof VIEWS)[number]>('Alle')
-  const area = db.areas.find(a => /schule|school/.test(a.name.toLowerCase())) || db.areas[0]
+  const area = studyArea(db)
   const subjects = db.resources.filter(r => r.areaId === area?.id)
   const notes = db.notes.filter(n => n.areaId === area?.id && !n.archived)
   const t = today()
@@ -47,7 +47,7 @@ export default function School() {
               <div className="muted small">{tr('{n} Notizen', { n: notes.filter(n => n.resourceId === s.id).length })}</div>
             </button>
           ))}
-          <button className="gallery-card add-card" onClick={() => { const id = uid(); add('resources', { id, name: '', icon: '📘', areaId: area?.id }); ed.open('resource', id) }}>+ {tr('Neues Fach')}</button>
+          <button className="gallery-card add-card" onClick={() => ed.createSubject({ areaId: area?.id })}>+ {tr('Neues Fach')}</button>
         </div>
       </Section>
 

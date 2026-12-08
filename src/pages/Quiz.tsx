@@ -7,6 +7,7 @@ import { dueLabel, fmtDate, today, uid } from '../utils'
 import { AutoText, Empty, PageHeader, Section } from '../components/ui'
 import { CardText } from '../components/CardText'
 import { useEditor } from '../components/Editor'
+import { useHoldDrag } from '../components/useHoldDrag'
 import { t as tr } from '../i18n'
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Nochmal', hard: 'Schwer', good: 'Gut', easy: 'Leicht' }
@@ -20,7 +21,7 @@ export const studyQueue = (cards: Card[]) => dueQueue(cards)
 
 // ---------- Übersicht ----------
 export default function Quiz() {
-  const { db, add } = useStore()
+  const { db, add, patch } = useStore()
   const nav = useNavigate()
   const [study, setStudy] = useState<string[] | null>(null)
   const ed = useEditor()
@@ -34,6 +35,12 @@ export default function Quiz() {
   /** Stapel, deren Fach es nicht (mehr) gibt, gelten als ohne Fach */
   const loose = decks.filter(d => !subjects.some(r => r.id === d.deck.resourceId))
   const queue = useMemo(() => studyQueue(db.cards), [db.cards])
+  // Ziel '' ist „Ohne Fach“
+  const { drag, start } = useHoldDrag((id, resourceId) => {
+    const from = loose.some(d => d.deck.id === id) ? '' : db.decks.find(d => d.id === id)?.resourceId
+    if (from !== resourceId) patch('decks', id, { resourceId: resourceId || undefined })
+  })
+  const dragged = drag && db.decks.find(d => d.id === drag.id)
   const flagged = db.cards.filter(c => c.flagged)
 
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
@@ -43,16 +50,13 @@ export default function Quiz() {
     add('decks', deck)
     nav(`/quiz/${deck.id}`)
   }
-  const createSubject = () => {
-    const id = uid()
-    add('resources', { id, name: '', icon: '📘', areaId: studyArea(db)?.id })
-    ed.open('resource', id)
-  }
+  const createSubject = () => ed.createSubject({ areaId: studyArea(db)?.id })
 
   const gallery = (items: typeof decks, withAdd: boolean) => (
     <div className="gallery">
       {items.map(({ deck, total, due }) => (
-        <Link key={deck.id} to={`/quiz/${deck.id}`} className="gallery-card">
+        <Link key={deck.id} to={`/quiz/${deck.id}`} className={`gallery-card deck-card ${drag?.id === deck.id ? 'dragging' : ''}`}
+          draggable={false} onPointerDown={start(deck.id)}>
           <div className="area-icon">{deck.icon}</div>
           <div className="gc-title">{deck.name || tr('Unbenannt')}</div>
           <div className="muted small">
@@ -70,7 +74,7 @@ export default function Quiz() {
     const due = studyQueue(db.cards.filter(c => ids.has(c.deckId)))
     const link = subjectLink(db, r)
     return (
-      <div key={r.id} className="subject-group">
+      <div key={r.id} className={`subject-group drop-zone ${drag?.over === r.id ? 'over' : ''}`} data-drop={r.id}>
         <div className="subject-head">
           <h3 className="subject-name">{r.icon} {r.name || tr('Unbenannt')}</h3>
           {link && (
@@ -84,7 +88,7 @@ export default function Quiz() {
             <button className="icon-btn" aria-label={tr('Fach bearbeiten')} title={tr('Fach bearbeiten')} onClick={() => ed.open('resource', r.id)}><Pencil size={15} /></button>
           </div>
         </div>
-        {own.length > 0 && gallery(own, false)}
+        {own.length > 0 ? gallery(own, false) : db.decks.length > 0 && <p className="drop-hint">{tr('Stapel hierher ziehen')}</p>}
       </div>
     )
   }
@@ -103,8 +107,12 @@ export default function Quiz() {
 
       <Section title="Stapel" actions={<button className="chip" onClick={createSubject}>+ {tr('Neues Fach')}</button>}>
         {subjects.map(subjectGroup)}
-        {subjects.length > 0 && <div className="subject-head"><h3 className="subject-name muted">{tr('Ohne Fach')}</h3></div>}
-        {gallery(loose, true)}
+        <div className={`drop-zone ${drag?.over === '' ? 'over' : ''}`} data-drop={subjects.length > 0 ? '' : undefined}>
+          {subjects.length > 0 && <div className="subject-head"><h3 className="subject-name muted">{tr('Ohne Fach')}</h3></div>}
+          {gallery(loose, true)}
+        </div>
+        {subjects.length > 0 && db.decks.length > 0 && <p className="hint">{tr('Stapel in ein Fach ziehen. Auf dem Handy dafür kurz gedrückt halten.')}</p>}
+        {drag && dragged && <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>{dragged.icon} {dragged.name || tr('Unbenannt')}</div>}
       </Section>
 
       {flagged.length > 0 && (
