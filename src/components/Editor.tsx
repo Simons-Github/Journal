@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useState } from 'rea
 import { Link } from 'react-router'
 import { BookStatus, NOTE_TYPES, PRIORITIES, Priority, ProjectStatus, Routine, STATUSES, habitRoutine, newNote, newTask, projectStats, removeSubject, subjectLink, useStore } from '../store'
 import { REVIEW_STEPS, addDays, today, uid } from '../utils'
-import { AutoText, Check, Modal, Progress, Prop, Stars } from './ui'
+import { AutoText, Check, Modal, Progress, Prop, Stars, Switch } from './ui'
 import { TaskList } from './TaskList'
 import { dueQueue } from '../srs'
 import { t as tr } from '../i18n'
@@ -134,7 +134,7 @@ function NoteEditor({ id, close }: { id: string; close: () => void }) {
             {NOTE_TYPES.map(t => <option key={t} value={t}>{tr(t)}</option>)}
           </select>
         </Prop>
-        <Prop label={tr('Favorit')}><Check checked={n.favorite} strike={false} onChange={favorite => set({ favorite })} label="⭐" /></Prop>
+        <Prop label={tr('Favorit')}><Switch label={tr('Favorit')} checked={n.favorite} onChange={favorite => set({ favorite })} /></Prop>
         <Prop label="Area"><AreaSelect value={n.areaId} onChange={areaId => set({ areaId })} /></Prop>
         <Prop label={tr('Resource / Fach')}>
           <select value={n.resourceId || ''} onChange={e => {
@@ -157,7 +157,7 @@ function NoteEditor({ id, close }: { id: string; close: () => void }) {
             nextReview: addDays(today(), REVIEW_STEPS[Math.min(n.reviewCount, REVIEW_STEPS.length - 1)]),
           })}>{tr('Heute wiederholt')}</button>
         </Prop>
-        <Prop label={tr('Archiviert')}><Check checked={!!n.archived} strike={false} onChange={archived => set({ archived })} /></Prop>
+        <Prop label={tr('Archiviert')}><Switch label={tr('Archiviert')} checked={!!n.archived} onChange={archived => set({ archived })} /></Prop>
       </div>
       <AutoText className="doc" minRows={10} value={n.content} placeholder={tr('Schreib los …')} onChange={content => set({ content })} />
       <Footer onDelete={() => { remove('notes', id); close() }} />
@@ -190,7 +190,7 @@ function ProjectEditor({ id, close }: { id: string; close: () => void }) {
           </select>
         </Prop>
         <Prop label="Meta"><span className="muted">{st.total} Tasks, {st.overdue} Overdue</span></Prop>
-        <Prop label={tr('Archiviert')}><Check checked={!!p.archived} strike={false} onChange={archived => set({ archived })} /></Prop>
+        <Prop label={tr('Archiviert')}><Switch label={tr('Archiviert')} checked={!!p.archived} onChange={archived => set({ archived })} /></Prop>
       </div>
       <h3 className="sub">Tasks</h3>
       <TaskList tasks={db.tasks.filter(t => t.projectId === id)} showProject={false} />
@@ -296,7 +296,7 @@ function AreaEditor({ id, close }: { id: string; close: () => void }) {
     <>
       <div className="modal-title-row"><IconInput value={a.icon} onChange={icon => set({ icon })} />
         <TitleInput value={a.name} onChange={name => set({ name })} placeholder="Neue Area" /></div>
-      <Prop label={tr('Archiviert')}><Check checked={!!a.archived} strike={false} onChange={archived => set({ archived })} /></Prop>
+      <Prop label={tr('Archiviert')}><Switch label={tr('Archiviert')} checked={!!a.archived} onChange={archived => set({ archived })} /></Prop>
       <Footer onDelete={() => { remove('areas', id); close() }} />
     </>
   )
@@ -372,7 +372,7 @@ function HabitEditor({ id, close }: { id: string; close: () => void }) {
           </select>
         </Prop>
       )}
-      <Prop label={tr('Archiviert')}><Check checked={!!h.archived} strike={false} onChange={archived => set({ archived })} /></Prop>
+      <Prop label={tr('Archiviert')}><Switch label={tr('Archiviert')} checked={!!h.archived} onChange={archived => set({ archived })} /></Prop>
       <Footer onDelete={() => { remove('habits', id); close() }} />
     </>
   )

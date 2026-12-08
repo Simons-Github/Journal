@@ -5,7 +5,7 @@ import { API_URL, VersionInfo, api } from '../api'
 import { DB, emptyDB, useStore } from '../store'
 import { statusLabel, useSync } from '../sync'
 import { today } from '../utils'
-import { PageHeader, Section, Tabs } from '../components/ui'
+import { PageHeader, Section, Segmented, Tabs } from '../components/ui'
 import { AiSettings } from '../components/AiSettings'
 import { McpSettings } from '../components/McpSettings'
 import { LANGS, locale, t, useLang } from '../i18n'
@@ -77,7 +77,7 @@ export default function Settings() {
           </div>
 
           {current.id === 'konto' && (
-            <Section title="Konto & Synchronisierung" icon="☁️">
+            <Section>
               {sync.auth ? (
                 <div className="settings-account">
                   <p>{t('Angemeldet als')} <strong>{sync.auth.email}</strong></p>
@@ -105,7 +105,7 @@ export default function Settings() {
 
           {current.id === 'daten' && (
             <>
-              <Section title="Daten" icon="💾">
+              <Section>
                 <div className="stat-row">
                   {counts.map(([l, n]) => <div key={l} className="stat"><b>{n}</b><span>{l}</span></div>)}
                 </div>
@@ -202,7 +202,7 @@ function VersionHistory() {
       {list && !list.length && <p className="muted">{t('Noch keine Sicherungen – die erste entsteht bei der nächsten Änderung nach 10 Minuten.')}</p>}
       {list && list.length > 0 && (
         <div className="table-wrap">
-          <table className="db-table versions">
+          <table className="db-table versions stack-table">
             <thead><tr><th>{t('Zeitpunkt')}</th><th>{t('Anlass')}</th><th>{t('Inhalt')}</th><th></th></tr></thead>
             <tbody>
               {list.map(v => (
@@ -272,26 +272,18 @@ function Appearance() {
     { mode: 'light', label: 'Hell' }, { mode: 'system', label: 'Wie System' }, { mode: 'dark', label: 'Dunkel' },
   ]
   return (
-    <Section title="Sprache & Darstellung" icon="🌐">
+    <Section>
       <p className="hint">{t('Gilt nur für dieses Gerät. Deine Einträge werden nicht übersetzt.')}</p>
       <div className="prop">
         <div className="prop-label">{t('Sprache')}</div>
         <div className="prop-value">
-          <div className="tabs" role="radiogroup" aria-label={t('Sprache')}>
-            {LANGS.map(l => (
-              <button key={l.code} role="radio" aria-checked={lang === l.code} className={lang === l.code ? 'tab active' : 'tab'} onClick={() => setLang(l.code)}>{l.label}</button>
-            ))}
-          </div>
+          <Segmented radio label={t('Sprache')} value={lang} onChange={setLang} options={LANGS.map(l => ({ value: l.code, label: l.label }))} />
         </div>
       </div>
       <div className="prop">
         <div className="prop-label">{t('Farbmodus')}</div>
         <div className="prop-value">
-          <div className="tabs" role="radiogroup" aria-label={t('Farbmodus')}>
-            {modes.map(m => (
-              <button key={m.mode} role="radio" aria-checked={mode === m.mode} className={mode === m.mode ? 'tab active' : 'tab'} onClick={() => setMode(m.mode)}>{t(m.label)}</button>
-            ))}
-          </div>
+          <Segmented radio label={t('Farbmodus')} value={mode} onChange={setMode} options={modes.map(m => ({ value: m.mode, label: t(m.label) }))} />
         </div>
       </div>
     </Section>

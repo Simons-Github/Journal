@@ -56,7 +56,7 @@ export function ProjectTable({ projects }: { projects: Project[] }) {
   if (!projects.length) return <Empty>Keine Projekte</Empty>
   return (
     <div className="table-wrap">
-      <table className="db-table">
+      <table className="db-table stack-table">
         <thead><tr><th>Name</th><th>Status</th><th>Area</th><th>Meta</th><th>Progress</th></tr></thead>
         <tbody>
           {projects.map(p => {

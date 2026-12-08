@@ -20,9 +20,10 @@ export default function AreasResources() {
 
   return (
     <>
-      <PageHeader icon="🗄️" title="Areas" cover="areas" />
+      <PageHeader icon="🗄️" title="Areas" cover="areas"
+        actions={<button className="btn" onClick={() => setShowArchive(s => !s)}>{showArchive ? tr('Aktive Areas') : tr('Areas Archiv')}</button>} />
 
-      <Section title="Areas" icon="🧭" actions={<button className="chip" onClick={() => setShowArchive(s => !s)}>{showArchive ? tr('Aktive Areas') : tr('Areas Archiv')}</button>}>
+      <Section plain>
         <div className="gallery">
           {areas.map(a => (
             <Link key={a.id} to={`/area/${a.id}`} className="gallery-card area-card">
@@ -68,9 +69,8 @@ export function AreaPage() {
   const resources = db.resources.filter(r => r.areaId === a.id)
   return (
     <>
-      <PageHeader icon={a.icon} title={a.name || tr('Unbenannt')} cover="areas">
-        <button className="chip" onClick={() => ed.open('area', a.id)}>{tr('Area bearbeiten')}</button>
-      </PageHeader>
+      <PageHeader icon={a.icon} title={`${a.icon} ${a.name || tr('Unbenannt')}`} cover="areas"
+        actions={<button className="btn" onClick={() => ed.open('area', a.id)}>{tr('Area bearbeiten')}</button>} />
       <Section title="Resources" icon="📚">
         <div className="gallery">
           {resources.map(r => (

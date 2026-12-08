@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { goalProgress, useStore } from '../store'
 import { addDays, diffDays, fmtDate, fmtShort, today } from '../utils'
 import { useEditor } from '../components/Editor'
@@ -18,7 +19,8 @@ export default function GoalSetting() {
 
   return (
     <>
-      <PageHeader icon="🎯" title="Goals" cover="goal" />
+      <PageHeader icon="🎯" title="Goals" cover="goal"
+        actions={<button className="btn primary" onClick={() => ed.createGoal()}><Plus size={16} />{tr('Neues Ziel')}</button>} />
 
       <Section title="Dein 12-Wochen-Jahr" icon="📆" actions={
         <label className="small muted">{tr('Start')}&nbsp;
@@ -32,7 +34,7 @@ export default function GoalSetting() {
             return <div key={i} className={`wk ${cls}`}><b>{tr('W')}{i + 1}</b><span>{fmtShort(ws)}</span></div>
           })}
         </div>
-        <div className="list">
+        <div className="list goal-list">
           {cycleGoals.map(g => (
             <button key={g.id} className="list-row" onClick={() => ed.open('goal', g.id)}>
               <span>{g.title || tr('Unbenannt')}</span><Progress value={goalProgress(db, g.id)} />

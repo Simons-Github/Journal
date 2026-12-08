@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useStore } from '../store'
 import { addDays, fmtDate, startOfWeek, today, uid } from '../utils'
 import { useEditor } from '../components/Editor'
@@ -26,6 +27,19 @@ export default function HabitTracker() {
   return (
     <>
       <PageHeader icon="✅" title="Habit Tracker" cover="habits" />
+      <div className="grid-2 habit-top">
+        <Section title="Heute" icon="☑️"><HabitChecklist date={today()} /></Section>
+        <Section title="Letzte 30 Tage" icon="📈" className="chart-card"><HabitChart days={30} /></Section>
+      </div>
+      <Section title="Woche im Überblick" icon="🗓️" actions={
+        <span className="pager">
+          <button className="chip" onClick={() => setWs(addDays(ws, -7))} aria-label={t('Zurück')}><ChevronLeft size={16} /></button>
+          <button className="chip" onClick={() => setWs(startOfWeek(today()))}>{t('Heute')}</button>
+          <button className="chip" onClick={() => setWs(addDays(ws, 7))} aria-label={t('Weiter')}><ChevronRight size={16} /></button>
+        </span>}>
+        <p className="hint">{fmtDate(ws)} – {fmtDate(addDays(ws, 6))}</p>
+        <HabitWeekGrid weekStart={ws} />
+      </Section>
       <div className="grid-2">
         <Section title="Aufbauen" icon="🌱">
           <div className="list">
@@ -48,19 +62,6 @@ export default function HabitTracker() {
           <AddRow onClick={() => create('bad')}>Schlechte Gewohnheit loswerden</AddRow>
         </Section>
       </div>
-      <div className="dash-top">
-        <Section title="Heute" icon="☑️"><HabitChecklist date={today()} /></Section>
-        <Section title="Letzte 30 Tage" icon="📈" className="chart-card"><HabitChart days={30} /></Section>
-      </div>
-      <Section title="Woche im Überblick" icon="🗓️" actions={
-        <span className="pager">
-          <button className="chip" onClick={() => setWs(addDays(ws, -7))}>‹</button>
-          <button className="chip" onClick={() => setWs(startOfWeek(today()))}>{t('Heute')}</button>
-          <button className="chip" onClick={() => setWs(addDays(ws, 7))}>›</button>
-        </span>}>
-        <p className="hint">{fmtDate(ws)} – {fmtDate(addDays(ws, 6))}</p>
-        <HabitWeekGrid weekStart={ws} />
-      </Section>
     </>
   )
 }

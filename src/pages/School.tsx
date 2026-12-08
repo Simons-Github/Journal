@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Note, studyArea, useStore } from '../store'
-import { REVIEW_STEPS, addDays, dueLabel, fmtDate, isoDate, parseDate, today } from '../utils'
+import { REVIEW_STEPS, addDays, dueLabel, fmtDate, today } from '../utils'
 import { useEditor } from '../components/Editor'
 import { CourseImportButton } from '../components/CourseImport'
 import { GoalsByArea, ProjectBoard } from '../components/Boards'
 import { dueQueue } from '../srs'
 import { Link } from 'react-router'
 import { AddRow, Empty, PageHeader, Section, Stars, Tabs } from '../components/ui'
-import { locale, t as tr } from '../i18n'
+import { MonthCalendar } from '../components/MonthCalendar'
+import { t as tr } from '../i18n'
 
 const SLOTS = ['8:00 – 8:45', '8:50 – 9:35', '9:50 – 10:35', '10:40 – 11:25', '11:45 – 12:30', '12:35 – 13:20', '13:50 – 14:35', '14:35 – 15:20', '15:25 – 16:10', '16:10 – 16:55']
 const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag']
@@ -63,15 +64,15 @@ export default function School() {
               <div className="res-group-head">{g.icon} {g.name} <span className="muted">{items.length}</span></div>
               {items.length ? (
                 <div className="table-wrap">
-                  <table className="db-table">
+                  <table className="db-table stack-table">
                     <thead><tr><th>Name</th><th>{tr('Bewertung')}</th><th>{tr('Nächstes Lernen')}</th><th>{tr('x Male wiederholt')}</th><th></th></tr></thead>
                     <tbody>
                       {items.map(n => (
                         <tr key={n.id} onClick={() => ed.open('note', n.id)}>
                           <td className="strong">{n.title || tr('Unbenannt')}</td>
-                          <td><Stars value={n.rating} onChange={rating => patch('notes', n.id, { rating })} /></td>
-                          <td className={n.nextReview && n.nextReview <= t ? 'overdue' : ''}>{n.nextReview ? dueLabel(n.nextReview) : '–'}</td>
-                          <td>{n.reviewCount}</td>
+                          <td data-label={tr('Bewertung')}><Stars value={n.rating} onChange={rating => patch('notes', n.id, { rating })} /></td>
+                          <td data-label={tr('Nächstes Lernen')} className={n.nextReview && n.nextReview <= t ? 'overdue' : ''}>{n.nextReview ? dueLabel(n.nextReview) : '–'}</td>
+                          <td data-label={tr('x Male wiederholt')}>{n.reviewCount}</td>
                           <td><button className="chip" onClick={e => {
                             e.stopPropagation()
                             patch('notes', n.id, { reviewCount: n.reviewCount + 1, nextReview: addDays(t, REVIEW_STEPS[Math.min(n.reviewCount, REVIEW_STEPS.length - 1)]) })
@@ -120,38 +121,11 @@ export default function School() {
 function ReviewCalendar({ notes }: { notes: Note[] }) {
   const { patch } = useStore()
   const ed = useEditor()
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
-  const [drag, setDrag] = useState<string | null>(null)
-  const offset = (month.getDay() + 6) % 7
-  const start = isoDate(new Date(month.getFullYear(), month.getMonth(), 1 - offset))
-  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i))
   const t = today()
   return (
-    <div className="calendar">
-      <div className="cal-head">
-        <strong>{month.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</strong>
-        <span className="pager">
-          <button className="chip" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
-          <button className="chip" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)) }}>{tr('Heute')}</button>
-          <button className="chip" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
-        </span>
-      </div>
-      <div className="cal-grid">
-        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <div key={d} className="cal-wd">{tr(d)}</div>)}
-        {days.map(d => (
-          <div key={d} className={`cal-day ${parseDate(d).getMonth() === month.getMonth() ? '' : 'out'} ${d === t ? 'today' : ''}`}
-            onDragOver={e => e.preventDefault()}
-            onDrop={() => { if (drag) patch('notes', drag, { nextReview: d }); setDrag(null) }}>
-            <span className="cal-num">{parseDate(d).getDate()}</span>
-            {notes.filter(n => n.nextReview === d).map(n => (
-              <button key={n.id} draggable onDragStart={() => setDrag(n.id)} className={`cal-task ${d < t ? 'overdue' : ''}`} onClick={() => ed.open('note', n.id)}>
-                {n.title || tr('Unbenannt')}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      <p className="hint">{tr('Lernzettel lassen sich per Drag & Drop auf einen anderen Tag verschieben.')}</p>
-    </div>
+    <MonthCalendar
+      items={notes.filter(n => n.nextReview).map(n => ({ id: n.id, date: n.nextReview!, title: n.title || tr('Unbenannt'), overdue: n.nextReview! < t }))}
+      onOpen={id => ed.open('note', id)} onMove={(id, nextReview) => patch('notes', id, { nextReview })}
+      hint={tr('Lernzettel lassen sich per Drag & Drop auf einen anderen Tag verschieben.')} />
   )
 }

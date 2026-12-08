@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { MonthCalendar } from '../components/MonthCalendar'
 import { PRIORITIES, useStore } from '../store'
-import { addDays, isoDate, parseDate, today } from '../utils'
+import { addDays, parseDate, today } from '../utils'
 import { useEditor } from '../components/Editor'
 import { ProjectBoard, ProjectTable } from '../components/Boards'
 import { TaskList } from '../components/TaskList'
@@ -30,22 +32,27 @@ export default function TodoManager() {
 
   return (
     <>
-      <PageHeader icon="☑️" title="Tasks" cover="todo" />
-      <Section title="Tasks" icon="👁️" actions={<button className="chip" onClick={() => ed.createTask({ due: defaults[v] })}>+ Task</button>}>
+      <PageHeader icon="☑️" title="Tasks" cover="todo"
+        actions={<button className="btn primary" onClick={() => ed.createTask({ due: defaults[v] })}><Plus size={16} />{tr('Neuer Task')}</button>} />
+      <Section plain>
         <Tabs tabs={VIEWS} value={v} onChange={setV} />
-        {v === 'Nach Priorität' ? (
-          <div className="prio-groups">
-            {PRIORITIES.map(p => {
-              const list = open.filter(x => x.priority === p)
-              return (
-                <div key={p || 'none'} className="prio-group">
-                  <div className="prio-head"><Pill tone={statusTone[p] || 'gray'}>{p ? tr(p) : tr('Ohne Priority')}</Pill><span className="muted">{list.length}</span></div>
-                  {list.length > 0 && <TaskList tasks={list} />}
-                </div>
-              )
-            })}
+        {v === 'Zeitleiste' ? <Timeline /> : (
+          <div className="group">
+            {v === 'Nach Priorität' ? (
+              <div className="prio-groups">
+                {PRIORITIES.map(p => {
+                  const list = open.filter(x => x.priority === p)
+                  return (
+                    <div key={p || 'none'} className="prio-group">
+                      <div className="prio-head"><Pill tone={statusTone[p] || 'gray'}>{p ? tr(p) : tr('Ohne Priority')}</Pill><span className="muted">{list.length}</span></div>
+                      {list.length > 0 && <TaskList tasks={list} />}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : <TaskList tasks={lists[v]} />}
           </div>
-        ) : v === 'Zeitleiste' ? <Timeline /> : <TaskList tasks={lists[v]} />}
+        )}
       </Section>
 
       <Section title="Projects" icon="🏗️">
@@ -63,46 +70,11 @@ export default function TodoManager() {
 function TaskCalendar() {
   const { db, patch } = useStore()
   const ed = useEditor()
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
-  const first = new Date(month)
-  const offset = (first.getDay() + 6) % 7
-  const start = isoDate(new Date(first.getFullYear(), first.getMonth(), 1 - offset))
-  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i))
-  const t = today()
-  const [drag, setDrag] = useState<string | null>(null)
   return (
-    <div className="calendar">
-      <div className="cal-head">
-        <strong>{month.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</strong>
-        <span className="pager">
-          <button className="chip" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
-          <button className="chip" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)) }}>{tr('Heute')}</button>
-          <button className="chip" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
-        </span>
-      </div>
-      <div className="cal-grid">
-        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <div key={d} className="cal-wd">{tr(d)}</div>)}
-        {days.map(d => {
-          const inMonth = parseDate(d).getMonth() === month.getMonth()
-          const tasks = db.tasks.filter(x => x.due === d)
-          return (
-            <div key={d} className={`cal-day ${inMonth ? '' : 'out'} ${d === t ? 'today' : ''}`}
-              onDoubleClick={() => ed.createTask({ due: d })}
-              onDragOver={e => e.preventDefault()}
-              onDrop={() => { if (drag) patch('tasks', drag, { due: d }); setDrag(null) }}>
-              <span className="cal-num">{parseDate(d).getDate()}</span>
-              {tasks.map(x => (
-                <button key={x.id} draggable onDragStart={() => setDrag(x.id)}
-                  className={`cal-task ${x.done ? 'is-done' : ''}`} onClick={() => ed.open('task', x.id)}>
-                  {x.title || tr('Unbenannt')}
-                </button>
-              ))}
-            </div>
-          )
-        })}
-      </div>
-      <p className="hint">{tr('Doppelklick auf einen Tag legt einen Task an. Tasks lassen sich per Drag & Drop verschieben.')}</p>
-    </div>
+    <MonthCalendar
+      items={db.tasks.filter(x => x.due).map(x => ({ id: x.id, date: x.due!, title: x.title || tr('Unbenannt'), done: x.done }))}
+      onOpen={id => ed.open('task', id)} onMove={(id, due) => patch('tasks', id, { due })} onCreate={due => ed.createTask({ due })}
+      hint={tr('Doppelklick auf einen Tag legt einen Task an. Tasks lassen sich per Drag & Drop verschieben.')} />
   )
 }
 

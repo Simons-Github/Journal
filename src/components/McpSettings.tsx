@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check as CheckIcon, CheckSquare, Copy, FolderKanban, Key, Lock, Plug, Target } from 'lucide-react'
 import { API_URL, ApiError, TokenInfo, api } from '../api'
 import { locale, t } from '../i18n'
+import { Segmented } from './ui'
 
 type Way = 'agent' | 'code' | 'manual'
 const WAYS: { id: Way; label: string }[] = [
@@ -93,10 +94,8 @@ export function McpSettings() {
 
         {error && <div className="ai-error" role="alert">{error}</div>}
 
-        <div className="mcp-tabs" role="tablist" aria-label={t('Verbindung einrichten')}>
-          {WAYS.map(w => (
-            <button key={w.id} role="tab" aria-selected={way === w.id} className={way === w.id ? 'on' : ''} onClick={() => setWay(w.id)}>{t(w.label)}</button>
-          ))}
+        <div className="mcp-ways">
+          <Segmented label={t('Verbindung einrichten')} value={way} onChange={setWay} options={WAYS.map(w => ({ value: w.id, label: t(w.label) }))} />
         </div>
 
         <ol className="mcp-steps">

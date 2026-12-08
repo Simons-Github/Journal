@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { PointerEvent, useState } from 'react'
 import { Routine, habitRate, habitRoutine, useStore } from '../store'
 import { addDays, fmtShort, today } from '../utils'
-import { Check } from './ui'
+import { Check, useSize } from './ui'
 import { locale, t as tr } from '../i18n'
 
 /** Abhak-Liste der Habits eines Tages; optional nur Morgen- oder Abend-Habits */
@@ -35,7 +35,8 @@ export function HabitChart({ days = 30, height = 180 }: { days?: number; height?
   const { db } = useStore()
   const t = today()
   const pts = Array.from({ length: days }, (_, i) => { const d = addDays(t, i - days + 1); return { d, v: habitRate(db, d) } })
-  const W = 600, H = height, pl = 34, pr = 8, pt = 10, pb = 22
+  const [ref, { w }] = useSize<HTMLDivElement>()
+  const W = Math.max(240, w), H = height, pl = 34, pr = 8, pt = 22, pb = 22
   const x = (i: number) => pl + (i * (W - pl - pr)) / (days - 1)
   const y = (v: number) => pt + (1 - v / 100) * (H - pt - pb)
   // weiche Kurve (Catmull-Rom → Bezier)
@@ -49,26 +50,33 @@ export function HabitChart({ days = 30, height = 180 }: { days?: number; height?
   function clampY(v: number) { return Math.max(pt, Math.min(H - pb, v)) }
   const avg = Math.round(pts.reduce((s, p) => s + p.v, 0) / pts.length)
   const [hover, setHover] = useState<number | null>(null)
+  /** Finger oder Maus: der nächstgelegene Tag folgt der Bewegung */
+  const scrub = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const i = Math.round(((e.clientX - r.left) / r.width * W - pl) / (W - pl - pr) * (days - 1))
+    setHover(Math.max(0, Math.min(days - 1, i)))
+  }
+  const every = Math.ceil(days / Math.max(2, Math.floor(W / 90)))
+  const h = hover === null ? null : pts[hover]
   return (
-    <div className="chart">
+    <div className="chart" ref={ref}>
       <div className="chart-head"><span>{tr('Ø {avg} % der letzten {days} Tage', { avg, days })}</span><span className="muted">{tr('Heute: {v} %', { v: pts[pts.length - 1].v })}</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr('Habit-Quote pro Tag')} onMouseLeave={() => setHover(null)}>
+      <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr('Habit-Quote pro Tag')}
+        onPointerDown={scrub} onPointerMove={scrub} onPointerLeave={() => setHover(null)}>
         {[0, 25, 50, 75, 100].map(v => (
           <g key={v}>
             <line x1={pl} x2={W - pr} y1={y(v)} y2={y(v)} className="grid" />
-            <text x={pl - 6} y={y(v) + 3} className="axis" textAnchor="end">{v}%</text>
+            <text x={pl - 6} y={y(v) + 4} className="axis" textAnchor="end">{v}%</text>
           </g>
         ))}
         <path d={`${path} L${x(days - 1)},${y(0)} L${x(0)},${y(0)} Z`} className="area" />
         <path d={path} className="line" />
-        {pts.map((p, i) => (
-          <g key={p.d}>
-            {i % Math.ceil(days / 6) === 0 && <text x={x(i)} y={H - 6} className="axis" textAnchor="middle">{fmtShort(p.d)}</text>}
-            <rect x={x(i) - (W / days) / 2} y={0} width={W / days} height={H} fill="transparent" onMouseEnter={() => setHover(i)} />
-            {hover === i && <><circle cx={x(i)} cy={y(p.v)} r={4} className="dot" />
-              <text x={Math.min(Math.max(x(i), pl + 30), W - 40)} y={Math.max(y(p.v) - 10, 12)} className="tip" textAnchor="middle">{fmtShort(p.d)}: {p.v}%</text></>}
-          </g>
-        ))}
+        {pts.map((p, i) => i % every === 0 && <text key={p.d} x={x(i)} y={H - 5} className="axis" textAnchor="middle">{fmtShort(p.d)}</text>)}
+        {h && hover !== null && <>
+          <line x1={x(hover)} x2={x(hover)} y1={pt} y2={y(0)} className="cursor" />
+          <circle cx={x(hover)} cy={y(h.v)} r={4.5} className="dot" />
+          <text x={Math.min(Math.max(x(hover), pl + 30), W - 40)} y={13} className="tip" textAnchor="middle">{fmtShort(h.d)}: {h.v}%</text>
+        </>}
       </svg>
     </div>
   )

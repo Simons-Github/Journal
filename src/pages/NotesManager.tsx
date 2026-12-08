@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Note, useStore } from '../store'
 import { fmtDate } from '../utils'
 import { useEditor } from '../components/Editor'
@@ -44,10 +45,10 @@ export default function NotesManager() {
 
   return (
     <>
-      <PageHeader icon="📝" title="Notes" cover="notes" />
+      <PageHeader icon="📝" title="Notes" cover="notes"
+        actions={<button className="btn primary" onClick={() => ed.createNote()}><Plus size={16} />{t('Neue Notiz')}</button>} />
       <div className="toolbar">
-        <button className="btn primary" onClick={() => ed.createNote()}>{t('Neue Notiz')}</button>
-        <input className="search" placeholder={t('Notizen durchsuchen …')} value={q} onChange={e => setQ(e.target.value)} />
+        <input type="search" className="search" placeholder={t('Notizen durchsuchen …')} value={q} onChange={e => setQ(e.target.value)} />
       </div>
       {search && <Section title="Suchergebnisse" icon="🔎"><NoteList notes={found} empty="Nichts gefunden" /></Section>}
       <div className="grid-2">
