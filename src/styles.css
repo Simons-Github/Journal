@@ -1151,7 +1151,7 @@ p, .lead, .hint, .entry-preview { text-wrap: pretty; }
 .deck-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .card-form { display: flex; flex-direction: column; gap: 12px; }
 .card-form textarea, .card-rows textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); resize: vertical; line-height: 1.5; }
-.card-form textarea:focus, .card-rows textarea:focus, .study-answer:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.card-form textarea:focus, .card-rows textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .field-label { display: flex; flex-direction: column; gap: 6px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 .form-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .card-rows { display: flex; flex-direction: column; }
@@ -1177,8 +1177,25 @@ p, .lead, .hint, .entry-preview { text-wrap: pretty; }
 .study-text { font-family: var(--font-serif); font-size: 1.5rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .study-label-answer { margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .study-mine { font-size: 1.0625rem; color: var(--muted); }
-.study-answer { width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper); resize: vertical; line-height: 1.5; }
-.study-reveal { align-self: flex-start; margin-top: 4px; }
+/* Antworten: kein Kasten, man schreibt auf die Karte; die Linie darüber zeigt den Fokus */
+.study-write { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); transition: border-color var(--dur-hover) var(--ease); }
+.study-write:focus-within { border-top-color: var(--ink); }
+.autotext.study-answer { display: block; padding: 0; line-height: 1.6; background-image: none; }
+/* Höchstens 9 Zeilen (auf kurzen Bildschirmen weniger), danach scrollen */
+.autotext.study-answer { max-height: min(14.4em, 35dvh); overflow-y: auto; scrollbar-gutter: stable; }
+.autotext.study-answer:focus-visible { outline: none; }
+.dictation-interim { font-family: var(--font-serif); font-size: 1.125rem; line-height: 1.6; color: var(--faint); white-space: pre-wrap; max-height: 4.8em; overflow: hidden; }
+.study-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.mic-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--ink); transition: transform var(--dur-press) var(--ease), background-color var(--dur-hover) var(--ease), color var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease); }
+.mic-btn:hover { background: var(--hover); }
+.mic-btn:active { transform: scale(0.95); }
+.mic-btn:focus-visible { border-radius: 50%; }
+.mic-btn.on { background: var(--danger-soft); border-color: transparent; color: var(--danger); }
+.mic-btn:disabled { cursor: default; color: var(--muted); }
+.study-reveal { margin-left: auto; }
+.spin { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.dictation-note { margin-top: 8px; }
 kbd { font: inherit; font-size: 0.6875rem; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-strong); color: var(--muted); background: var(--paper); }
 .grade-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .grade { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); transition: transform var(--dur-press) var(--ease), border-color var(--dur-hover) var(--ease), background-color var(--dur-hover) var(--ease); }
@@ -1204,7 +1221,9 @@ kbd { font: inherit; font-size: 0.6875rem; padding: 1px 6px; border-radius: 5px;
   .grade-row { gap: 6px; position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 6px; margin: 0 -6px; border-radius: 22px; background: var(--material); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
   .grade { min-height: 60px; justify-content: center; padding: 8px 4px; }
   .grade kbd, .study-reveal kbd { display: none; }
-  .study-reveal { align-self: stretch; justify-content: center; min-height: 48px; }
+  .study-reveal { flex: 1; justify-content: center; min-height: 48px; }
+  .mic-btn { width: 48px; height: 48px; }
+  .mic-label { display: none; }
   /* Beim Lernen nur die Karte: Leisten treten zurück, „Beenden“ führt hinaus */
   .shell:has(.study) .tabbar, .shell:has(.study) .ai-launch, .shell:has(.study) .navbar { display: none; }
   .shell:has(.study) .content { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }

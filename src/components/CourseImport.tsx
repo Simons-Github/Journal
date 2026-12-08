@@ -63,7 +63,7 @@ export function CourseImport({ onClose, initialLink }: { onClose: () => void; in
   const [fileInfo, setFileInfo] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState<AiStatus | null>(null)
-  const enabled = status?.enabled ?? null
+  const enabled = status?.course ?? null
   const [link, setLink] = useState(initialLink ?? '')
   const autoLoaded = useRef(false)
   const [loadingLink, setLoadingLink] = useState(false)
@@ -83,7 +83,7 @@ export function CourseImport({ onClose, initialLink }: { onClose: () => void; in
   }, [step.s])
   useEffect(() => () => abort.current?.abort(), [])
   useEffect(() => {
-    if (initialLink && status?.enabled && !autoLoaded.current) { autoLoaded.current = true; loadLink() }
+    if (initialLink && status?.course && !autoLoaded.current) { autoLoaded.current = true; loadLink() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
 

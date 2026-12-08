@@ -2,18 +2,20 @@ import crypto from 'node:crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import { prisma } from '../db.js'
 import { HttpError } from '../http.js'
+import { apiBase } from './groq.js'
 
 /**
  * API-Keys der Nutzer: Jeder hinterlegt seine eigenen Keys, die Kosten trägt sein eigenes Konto.
  * Gespeichert wird verschlüsselt (AES-256-GCM); der Browser bekommt nie den Key zurück, nur die letzten vier Zeichen.
  * Server-Keys aus den Umgebungsvariablen gelten nur für Adressen in AI_SERVER_KEY_EMAILS (z. B. der Betreiber selbst).
+ * Ausnahme Groq: Der Server-Key gilt für alle angemeldeten Nutzer, begrenzt aufs Gratis-Kontingent (siehe groq.ts).
  */
 
-export const PROVIDERS = ['anthropic', 'gemini', 'youtube'] as const
+export const PROVIDERS = ['anthropic', 'gemini', 'youtube', 'groq'] as const
 export type Provider = (typeof PROVIDERS)[number]
 export type Keys = Partial<Record<Provider, string>>
 
-const ENV: Record<Provider, string> = { anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', youtube: 'YOUTUBE_API_KEY' }
+const ENV: Record<Provider, string> = { anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', youtube: 'YOUTUBE_API_KEY', groq: 'GROQ_API_KEY' }
 
 // ---------- Verschlüsselung ----------
 function masterKey(): Buffer {
@@ -63,6 +65,7 @@ export async function keysFor(userId: string): Promise<{ keys: Keys; source: Par
       if (!keys[p] && env) { keys[p] = env; source[p] = 'server' }
     }
   }
+  if (!keys.groq && process.env.GROQ_API_KEY) { keys.groq = process.env.GROQ_API_KEY; source.groq = 'server' }
   return { keys, source }
 }
 
@@ -70,7 +73,8 @@ export function requireKey(keys: Keys, p: Provider): string {
   const k = keys[p]
   if (k) return k
   throw new HttpError(412, p === 'anthropic'
-    ? 'Hinterlege zuerst deinen Anthropic-API-Key in den Einstellungen'
+    ? 'Hinterlege zuerst einen API-Key (Groq oder Anthropic) in den Einstellungen'
+    : p === 'groq' ? 'Für die Spracheingabe hinterlege deinen Groq-API-Key in den Einstellungen'
     : p === 'gemini' ? 'Für YouTube-Videos hinterlege deinen Gemini-API-Key in den Einstellungen'
       : 'Für YouTube-Playlists hinterlege deinen YouTube-API-Key in den Einstellungen')
 }
@@ -85,6 +89,15 @@ export async function verifyKey(p: Provider, key: string): Promise<void> {
       throw new HttpError(502, 'Anthropic ist gerade nicht erreichbar – bitte später erneut versuchen')
     }
     return
+  }
+  if (p === 'groq') {
+    let res: Response
+    try { res = await fetch(`${apiBase()}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) }) } catch {
+      throw new HttpError(502, 'Groq ist gerade nicht erreichbar – bitte später erneut versuchen')
+    }
+    if (res.ok) return
+    if (res.status === 401 || res.status === 403) throw new HttpError(400, 'Groq lehnt diesen Key ab – bitte prüfen')
+    throw new HttpError(502, `Groq antwortet mit Fehler ${res.status}`)
   }
   const url = p === 'gemini'
     ? `${process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta'}/models?pageSize=1`

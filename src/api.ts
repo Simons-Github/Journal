@@ -48,6 +48,7 @@ export const api = {
   restore: (id: string) => request<RemoteWorkspace>('/workspace/restore', json('POST', { id })),
 
   aiStatus: () => request<AiStatus>('/ai/status'),
+  aiTranscribe: (body: { audio: string; type: string; lang: string; context?: string }) => request<{ text: string }>('/ai/transcribe', json('POST', body)),
   aiChat,
   aiCourse,
   aiKeys: () => request<AiKeys>('/ai/keys'),
@@ -72,8 +73,16 @@ export interface AiStatus {
   enabled: boolean; model: string; usedUsd: number; budgetUsd: number
   /** Kurs-Import: YouTube-Videos (Gemini) und Playlists (YouTube Data API) eingerichtet? */
   video: boolean; playlists: boolean
+  /** Wer im Chat antwortet */
+  provider: 'anthropic' | 'groq'
+  /** Kurs-Import aus Dateien, Text und Links möglich (braucht Claude) */
+  course: boolean
+  /** Spracheingabe über Groq möglich? */
+  transcribe: boolean
+  /** Gratis-Kontingent des Servers aufgebraucht und kein eigener Key */
+  voiceUsedUp: boolean
 }
-export type AiProvider = 'anthropic' | 'gemini' | 'youtube'
+export type AiProvider = 'anthropic' | 'gemini' | 'youtube' | 'groq'
 export interface AiKeys {
   keys: { provider: AiProvider; last4: string; updatedAt: string }[]
   serverKeys: AiProvider[]

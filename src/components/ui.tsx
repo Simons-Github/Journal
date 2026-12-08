@@ -166,15 +166,16 @@ export function Progress({ value }: { value: number }) {
   )
 }
 
-export function AutoText({ value, onChange, placeholder, className = '', minRows = 3 }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string; minRows?: number }) {
+export function AutoText({ value, onChange, placeholder, className = '', minRows = 3, label, autoFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string; minRows?: number; label?: string; autoFocus?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    el.style.height = 'auto'
+    // Steht Text über (max-height), nicht erst zusammenklappen: sonst springt die Scrollposition
+    if (el.scrollHeight <= el.clientHeight) el.style.height = 'auto'
     el.style.height = el.scrollHeight + 'px'
   }, [value])
-  return <textarea ref={ref} rows={minRows} className={`autotext ${className}`} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} />
+  return <textarea ref={ref} rows={minRows} className={`autotext ${className}`} value={value} placeholder={placeholder} aria-label={label} autoFocus={autoFocus} onChange={e => onChange(e.target.value)} />
 }
 
 /** Letzter Zeigerort: von dort aus öffnet sich ein Dialog */

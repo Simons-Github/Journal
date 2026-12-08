@@ -6,6 +6,10 @@ import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, revi
 import { dueLabel, fmtDate, today, uid } from '../utils'
 import { AutoText, BackLink, Empty, PageHeader, Section } from '../components/ui'
 import { CardText } from '../components/CardText'
+import { AnswerField, type Voice } from '../components/AnswerField'
+import type { VoiceNote } from '../components/useRecorder'
+import { api } from '../api'
+import { useSync } from '../sync'
 import { useEditor } from '../components/Editor'
 import { useHoldDrag } from '../components/useHoldDrag'
 import { t as tr } from '../i18n'
@@ -271,6 +275,8 @@ function CardRow({ card: c, context }: { card: Card; context?: string }) {
 }
 
 // ---------- Lernsitzung (Active Recall) ----------
+const SILENT: VoiceNote = { busy: false, error: '' }
+
 function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const { db, patch } = useStore()
   const [queue, setQueue] = useState(ids)
@@ -281,6 +287,17 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
   const [stats, setStats] = useState({ done: 0, again: 0 })
   /** Entwurf, solange die aktuelle Karte bearbeitet wird; die Planung bleibt dabei unverändert */
   const [draft, setDraft] = useState<{ front: string; back: string } | null>(null)
+  // Abschreiben über Groq, wenn angemeldet und ein Key mit Kontingent da ist
+  const { auth } = useSync()
+  const [voice, setVoice] = useState<Voice>({ groq: false, usedUp: false })
+  useEffect(() => {
+    if (auth) api.aiStatus().then(s => setVoice({ groq: s.transcribe, usedUp: s.voiceUsedUp })).catch(() => {})
+  }, [auth])
+  const [note, setNote] = useState<VoiceNote>(SILENT)
+  /** Abgeschriebenes kommt verzögert: Es gilt nur für die Karte, bei der es gesprochen wurde */
+  const round = useRef(shown)
+  round.current = shown
+  const forThisCard = <A,>(fn: (a: A) => void) => (a: A) => { if (round.current === shown) fn(a) }
   const total = ids.length
   const card = db.cards.find(c => c.id === queue[0])
   const deck = db.decks.find(d => d.id === card?.deckId)
@@ -293,7 +310,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
     const gap = minutes <= 2 ? 3 : 6
     setQueue(q => learning ? [...q.slice(1, 1 + gap), card.id, ...q.slice(1 + gap)] : q.slice(1))
     setStats(s => ({ done: s.done + (learning ? 0 : 1), again: s.again + (g === 'again' ? 1 : 0) }))
-    setRevealed(false); setAnswer(''); setShown(new Date())
+    setRevealed(false); setAnswer(''); setNote(SILENT); setShown(new Date())
   }
 
   const startEdit = () => { if (card) setDraft({ front: card.front, back: card.back }) }
@@ -378,13 +395,17 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
           <CardText text={card.front} className="study-question" />
           {!revealed ? (
             <>
-              <textarea className="study-answer" rows={3} value={answer} autoFocus placeholder={tr('Deine Antwort (optional) – erst überlegen, dann aufdecken')}
-                onChange={e => setAnswer(e.target.value)} />
-              <button className="btn primary study-reveal" onClick={() => setRevealed(true)}>{tr('Antwort zeigen')} <kbd>⌘↵</kbd></button>
+              <AnswerField value={answer} onChange={forThisCard(setAnswer)} onReveal={() => setRevealed(true)}
+                question={card.front} voice={voice} note={note} onNote={forThisCard(setNote)} onQuota={() => setVoice({ groq: false, usedUp: true })} />
             </>
           ) : (
             <>
-              {answer.trim() && <><div className="study-label">{tr('Deine Antwort')}</div><div className="study-text study-mine">{answer}</div></>}
+              {(answer.trim() || note.busy || note.error) && (<>
+                <div className="study-label">{tr('Deine Antwort')}</div>
+                {answer.trim() && <div className="study-text study-mine">{answer}</div>}
+                {note.busy && <p className="muted small" role="status">{tr('Schreibt ab …')}</p>}
+                {note.error && <p className="small overdue" role="alert">{tr(note.error)}</p>}
+              </>)}
               <div className="study-label study-label-answer">{tr('Antwort')}</div>
               <CardText text={card.back} className="study-back" />
             </>

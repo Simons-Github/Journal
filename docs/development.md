@@ -28,6 +28,7 @@ See [`.env.example`](../.env.example) for the full list with comments.
 | `AI_KEYS_SECRET` | Optional. Encrypts stored user API keys; otherwise derived from `JWT_SECRET`. Changing it makes stored keys unreadable |
 | `AI_SERVER_KEY_EMAILS` | Optional. Comma-separated addresses that may use server-side keys |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `YOUTUBE_API_KEY` | Optional server keys, only for the addresses above |
+| `GROQ_API_KEY` | Optional. Voice input and the assistant (for users without an Anthropic key; model: `AI_GROQ_CHAT_MODEL`) for **all** signed-in users, capped below Groq’s free quota (`server/ai/groq.ts`). Keep that Groq account on the Free plan so nothing can be billed |
 | `AI_CHAT_MODEL`, `AI_IMPORT_MODEL`, `AI_VIDEO_MODEL` | Optional model overrides |
 | `AI_DAILY_BUDGET_USD` | Optional default daily cost limit per user (default 1.00) |
 
@@ -114,6 +115,7 @@ Changes to the data format (a new collection such as quizzes) are code changes: 
 
 - Your data lives in your browser and, if you register, in the Postgres database of the deployment.
 - Keys for the AI assistant are stored encrypted, verified when saved and never sent back to the browser; only the last four characters are shown. Each user sets their own daily cost limit.
-- The assistant (signed-in users only) sends what it looks up (notes, books, brain dump pages, tasks, projects, goals) plus your chat messages to Anthropic's Claude API. Journal entries and habits are not sent. Suggested tasks are saved only when you accept them. When you paste a link into the chat, the assistant can read that page and its course subpages; only addresses you wrote into the chat yourself, never addresses found on pages or in notes.
+- The assistant (signed-in users only) sends what it looks up (notes, books, brain dump pages, tasks, projects, goals) plus your chat messages to Anthropic's Claude API, or to Groq if no Anthropic key applies to you. Journal entries and habits are not sent. Suggested tasks are saved only when you accept them. When you paste a link into the chat, the assistant can read that page and its course subpages; only addresses you wrote into the chat yourself, never addresses found on pages or in notes.
 - The course import reads PDFs in your browser and sends only the extracted text to the Claude API; the file is not uploaded. Dates are planned by the app, and entries the AI could not quote from the material are flagged for review. Course links are fetched by the server (public https pages only; private and local addresses are blocked). YouTube playlists are read through the YouTube Data API; for a single video only its URL is sent to Google's Gemini API.
+- Dictating a quiz answer: signed-in users with a Groq key available (their own or the server’s) have the recording and the card’s question sent to Groq, which transcribes it (Whisper). The server passes the audio on and does not store it. Everyone else uses the speech recognition built into the browser; depending on the browser, that audio goes to its vendor (Chrome: Google).
 - Settings has JSON export and account deletion.
