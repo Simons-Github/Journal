@@ -152,7 +152,7 @@ export function DeckPage() {
   const cards = db.cards.filter(c => c.deckId === id)
 
   if (!deck) return <><PageHeader title="" /><Empty>Diesen Stapel gibt es nicht.</Empty><Link className="link" to="/quiz">{tr('Zurück zum Quiz')}</Link></>
-  if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
+  if (study) return <StudySession ids={study} onClose={() => setStudy(null)} onDone={() => { setStudy(null); nav('/quiz') }} />
 
   const queue = studyQueue(cards)
   const draft = { front: front.trim(), back: back.trim(), choices: choices ? cleanChoices(choices) : undefined }
@@ -297,7 +297,7 @@ function CardRow({ card: c, context }: { card: Card; context?: string }) {
 // ---------- Lernsitzung (Active Recall) ----------
 const SILENT: VoiceNote = { busy: false, error: '' }
 
-function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone?: () => void }) {
   const { db, patch } = useStore()
   const [queue, setQueue] = useState(ids)
   const [revealed, setRevealed] = useState(false)
@@ -388,7 +388,7 @@ function StudySession({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         <p className="lead">{tr('{n} Karten gelernt.', { n: stats.done })}{stats.again > 0 && ' ' + tr('{n} davon brauchten einen zweiten Anlauf.', { n: stats.again })}</p>
         {next && <p className="muted">{tr('Die nächste Karte ist {date} dran.', { date: dueLabel(next) || fmtDate(next) })}</p>}
         {db.cards.some(c => c.flagged) && <Link className="link" to="/quiz" onClick={onClose}>{tr('Gemerkte Karten bearbeiten')}</Link>}
-        <button className="btn primary" onClick={onClose}>{tr('Fertig')}</button>
+        <button className="btn primary" onClick={onDone ?? onClose}>{tr('Fertig')}</button>
       </div>
     )
   }
