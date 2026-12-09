@@ -27,14 +27,14 @@ export interface Note {
 export interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
 /** Antwortmöglichkeit einer Multiple-Choice-Karte */
 export interface Choice { text: string; correct: boolean }
-/** Karteikarte mit Planung (FSRS, src/srs.ts): `due` ist ein Datum, `interval` in Tagen */
+/** Karteikarte mit Planung (Anki-SM-2 wie in RemNote, src/srs.ts): `due` ist ein Datum, `interval` in Tagen */
 export interface Card {
   id: string; deckId: string; front: string; back: string; createdAt: string
   due: string; interval: number; reps: number; lapses: number
-  /** Gedächtnismodell (FSRS); fehlt bei neuen Karten */
-  stability?: number; difficulty?: number; state?: number; step?: number; lastReview?: string
-  /** Nur noch von der früheren Planung (SM-2) übrig, wird für die Umrechnung gelesen */
-  ease?: number
+  /** Zustand (0 neu, 1 Lernphase, 2 Wiederholung, 3 nach Vergessen), aktueller Lernschritt, Zeitpunkt der letzten Bewertung und Ease (Faktor, Start 2,3) */
+  state?: number; step?: number; lastReview?: string; ease?: number
+  /** Nur noch von der Planung mit FSRS übrig, wird für die Umrechnung gelesen */
+  stability?: number; difficulty?: number
   noteId?: string
   /** Zum späteren Bearbeiten gemerkt */
   flagged?: boolean

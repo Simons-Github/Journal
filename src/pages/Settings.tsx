@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Database, Palette, Plug, Sparkles, UserRound } from 'lucide-react'
+import { CalendarClock, Database, Palette, Plug, Sparkles, UserRound } from 'lucide-react'
 import { API_URL, VersionInfo, api } from '../api'
 import { DB, emptyDB, useStore } from '../store'
 import { statusLabel, useSync } from '../sync'
@@ -8,6 +8,7 @@ import { today } from '../utils'
 import { PageHeader, Section, Segmented, Tabs } from '../components/ui'
 import { AiSettings } from '../components/AiSettings'
 import { McpSettings } from '../components/McpSettings'
+import { SchedulerSettingsPanel } from '../components/SchedulerSettings'
 import { LANGS, locale, t, useLang } from '../i18n'
 import { useTheme, ThemeMode } from '../theme'
 
@@ -99,6 +100,8 @@ export default function Settings() {
 
           {current.id === 'darstellung' && <Appearance />}
 
+          {current.id === 'lernplaner' && <SchedulerSettingsPanel />}
+
           {current.id === 'ki' && <AiSettings />}
 
           {current.id === 'mcp' && <McpSettings />}
@@ -143,6 +146,7 @@ export default function Settings() {
 const SETTINGS_GROUPS: { id: string; label: string; lead: string; icon: typeof UserRound; needsAccount?: boolean }[] = [
   { id: 'konto', label: 'Konto', lead: 'Anmeldung und Synchronisierung deines Workspaces.', icon: UserRound },
   { id: 'darstellung', label: 'Darstellung', lead: 'Sprache und Farbmodus für dieses Gerät.', icon: Palette },
+  { id: 'lernplaner', label: 'Lernplaner', lead: 'Wann Karteikarten wiederholt werden, nach dem Vorbild von RemNote einstellbar.', icon: CalendarClock },
   { id: 'ki', label: 'KI-Assistent', lead: 'Eigene API-Keys und Tageslimit für den Assistenten.', icon: Sparkles, needsAccount: true },
   { id: 'mcp', label: 'MCP-Verbindung', lead: 'Verbinde einen Agenten oder ein Tool mit deinem Journal.', icon: Plug, needsAccount: true },
   { id: 'daten', label: 'Daten', lead: 'Export, Import, Sicherungen und Zurücksetzen.', icon: Database },

@@ -1372,3 +1372,21 @@ kbd { font: inherit; font-size: 0.6875rem; padding: 1px 6px; border-radius: 5px;
   .form-actions { flex-wrap: wrap; }
   .form-actions .btn { white-space: nowrap; margin-left: auto; }
 }
+
+/* Lernplaner-Einstellungen */
+.sched-preview { display: grid; gap: 14px; }
+.sched-path-title { font-size: 0.8125rem; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.sched-path ol { list-style: none; margin: 0; padding: 0 0 2px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+.sched-path li { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 62px; padding: 6px 8px; border-radius: 10px; background: var(--surface-2); font-size: 0.75rem; color: var(--muted); }
+.sched-path li b { font-size: 0.875rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.sched-path li.g-again b { color: var(--danger, #c0392b); }
+.sched-field { padding: 10px 0; border-bottom: 1px solid var(--group-line); }
+.sched-field:last-child { border-bottom: 0; }
+.sched-field label { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 0.9375rem; color: var(--ink); }
+.sched-field p { margin: 4px 0 0; max-width: 60ch; }
+.sched-field input { width: 130px; text-align: right; }
+.sched-field input[type=text] { width: 180px; }
+.sched-field input[aria-invalid=true] { box-shadow: 0 0 0 1.5px var(--danger, #c0392b); }
+.sched-num { display: inline-flex; align-items: center; gap: 8px; }
+.sched-num em { font-style: normal; color: var(--muted); font-size: 0.8125rem; min-width: 3.2em; }
+@media (max-width: 640px) { .sched-field label { flex-direction: column; align-items: stretch; gap: 6px; } .sched-field input, .sched-field input[type=text] { width: 100%; text-align: left; } }
