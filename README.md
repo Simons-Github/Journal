@@ -15,7 +15,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Tasks with inbox, today, next 7 days, priorities and a drag-and-drop calendar
 - Habit tracker with streaks and a 30-day chart
 - Notes, study notes with review dates and a book list
-- Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition with FSRS, the scheduler behind Anki, including learning steps in minutes; cards can be generated through MCP
+- Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition with the Anki SM-2 scheduler that RemNote uses by default, including learning steps; cards can be generated through MCP
 - Multiple-choice cards in the same decks, with none, one or several correct answers
 - Voice input for quiz answers: your browser’s dictation, or Whisper through Groq when you are signed in
 - AI assistant that searches your notes and suggests tasks, with Claude (your Anthropic key) or an open model on Groq (your key or the shared one)
@@ -37,7 +37,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 | Database | PostgreSQL (Neon), Prisma 7 |
 | Auth | JWT in an httpOnly cookie, bcrypt, Zod for input validation, hashed personal access tokens for agents |
 | AI | Anthropic SDK, Groq (assistant, voice input), optionally Gemini and the YouTube Data API for course import |
-| Spaced repetition | FSRS 6 via [`ts-fsrs`](https://github.com/open-spaced-repetition/ts-fsrs) |
+| Spaced repetition | Anki SM-2 as in RemNote, in [`src/srs.ts`](src/srs.ts) |
 | Agents | MCP over Streamable HTTP (`@modelcontextprotocol/sdk`) |
 | Tooling | Vitest, GitHub Actions, Vercel |
 
@@ -87,9 +87,7 @@ Questions and answers can also contain a [Mermaid](https://mermaid.js.org) diagr
 
 Cards created through MCP have to follow this: key answer first, at most 7 flat list items, no HTML, headings or tables, at most 200 characters for the question and 600 for the answer. Multiple-choice options are single lines of at most 200 characters without duplicates, and their explanation follows the same answer rules. `add_cards` and `update_cards` reject the whole batch and name each broken card, so the agent can fix it in one go.
 
-Scheduling uses [FSRS](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) (version 6) through `ts-fsrs`, the same family of algorithms as in Anki and RemNote. For every card it estimates stability (how long you will remember it) and difficulty, and plans the next review for about 90 % recall (`REQUEST_RETENTION` in [`src/srs.ts`](src/srs.ts)). The Anki defaults apply: new cards go through 1 and 10 minute learning steps, forgotten cards through a 10 minute relearning step, then intervals are in days with a little fuzz. The buttons show the next interval, which is the one that is saved. Cards in a learning step return after a few other cards in the same session, and stay due today if you stop early.
-
-Left out on purpose: optimising the FSRS parameters from your own history, which would need a review log (the workspace is capped at 4 MB), and a setting for the target retention.
+Scheduling follows RemNote's default scheduler, [Anki SM-2](https://help.remnote.com/en/articles/6026144-the-anki-sm-2-spaced-repetition-algorithm). New cards go through learning steps of 1 and 2 days ("hard" on a brand-new card waits half the first step, "easy" graduates straight to 4 days), then intervals grow by 1.2 (hard), the card's ease (good, starting at 230 %) or ease × 1.3 (easy), plus part of any delay and a little noise. Forgetting a card lowers its ease by 20 points, shows it again after 1 minute, then after 1 and 4 days, and brings it back at a tenth of its old interval. All numbers are RemNote's defaults, read from its scheduler settings. Like in RemNote they can be changed under Settings → Study scheduler (learning and relearning steps, easy interval, starting ease, easy bonus, interval multiplier, overdue bonuses, maximum interval, wait after "again", interval after forgetting), with a preview of how a new card develops and a reset to the defaults. The choice is stored per device; see `SchedulerSettings` in [`src/srs.ts`](src/srs.ts). Steps under a day only run within a session.
 
 ### Answering by voice
 
