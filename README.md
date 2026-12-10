@@ -18,6 +18,7 @@ A journal and planner built around the "12-week year": morning and evening journ
 - Quiz: flashcard decks with active recall (type your answer, then reveal) and spaced repetition with the Anki SM-2 scheduler that RemNote uses by default, including learning steps; cards can be generated through MCP
 - Multiple-choice cards in the same decks, with none, one or several correct answers
 - Voice input for quiz answers: your browser’s dictation, or Whisper through Groq when you are signed in
+- AI tutor in quiz sessions: hints before you reveal a card, explanations after, by text or voice, with replies read aloud in a natural voice on request
 - AI assistant that searches your notes and suggests tasks, with Claude (your Anthropic key) or an open model on Groq (your key or the shared one)
 - Optional AI course import that turns a PDF, web page or YouTube course into a project with dated tasks
 - MCP server: let Claude Code or another agent add and change tasks, projects and goals, or generate flashcards, from chat, without a deploy
@@ -95,6 +96,18 @@ The answer field grows with your text up to nine lines and then scrolls. You can
 
 Both paths drop filler sounds and understand three spoken commands, without any AI: "new line", "new paragraph" and "bullet point" (in German "neue Zeile", "neuer Absatz" and "Stichpunkt"). The rules are in [`src/dictation.ts`](src/dictation.ts).
 
+### The tutor
+
+Signed in with an AI key available, a session shows a **Tutor** button next to the question. The tutor knows the card you're looking at. Before you reveal it, it gives hints without the answer; afterwards it explains the answer or gives examples, and it can propose changes to the card that are only saved when you accept them. You can type, tap a suggestion or press the microphone. The conversation belongs to that card and isn't stored.
+
+Replies are not read aloud by default. Each reply has a **Listen** button that turns into **Stop** while it plays. If you asked by voice (microphone or dictation), the answer is read aloud right away, like a voice assistant. The voice comes from:
+
+1. **Google Cloud Text-to-Speech** (Chirp 3 HD) if a Google Cloud key is saved. It starts in under a second. The first million characters a month are free; the server counts characters per user and stops at 900,000 (`AI_TTS_FREE_CHARS`), after which a Gemini key or the device voice takes over.
+2. **Gemini TTS** with a Gemini key. Natural too, but often a few seconds slower, and the free tier has a small daily quota; after a quota error the app uses the device voice for 15 minutes.
+3. **The device's own voice** otherwise, picking the most natural one installed.
+
+With either Google voice the reply text goes to Google. Audio that has already been generated is cached in the tab, so listening again costs nothing. The code is in [`src/components/CardTutor.tsx`](src/components/CardTutor.tsx), [`src/components/speech.ts`](src/components/speech.ts) and [`server/ai/speech.ts`](server/ai/speech.ts).
+
 ## The AI assistant and API keys
 
 | You have | Assistant | Voice input |
@@ -105,7 +118,7 @@ Both paths drop filler sounds and understand three spoken commands, without any 
 
 The operator can share one Groq key with every signed-in user (`GROQ_API_KEY`). The browser never sees it. The server counts all use of that key and stops before Groq’s free quota is reached; after that the app asks for your own key and voice input falls back to the browser. This limit is a safeguard, not a billing guarantee: only a Groq account on the free plan, without a payment method, can never be charged. The free plan allows few tokens per minute, so with several people at once the assistant may have to wait.
 
-Course import needs an Anthropic key.
+Course import needs an Anthropic key. A natural reading voice for the tutor needs a Google Cloud key with the Cloud Text-to-Speech API enabled, or a Gemini key; both are added under Settings → AI like the others.
 
 ## Connect an agent (MCP)
 
@@ -140,18 +153,19 @@ npx prisma migrate dev
 npm run dev              # app on :5180, API on :3001
 ```
 
-To try the assistant and Whisper locally, add a free `GROQ_API_KEY` to `.env`.
+To try the assistant and Whisper locally, add a free `GROQ_API_KEY` to `.env`. For the tutor's natural voice, add `GOOGLE_TTS_API_KEY` (or save a key in the app).
 
 Environment variables, scripts and troubleshooting are in [docs/development.md](docs/development.md), deployment in [docs/deployment.md](docs/deployment.md).
 
 ## Tests
 
-`npm test` runs the Vitest suite without a database or network. It covers the date helpers and progress math, the sync rules (409 on stale versions, the size limit, backups) against the real Express app with an in-memory Prisma stand-in, the SSRF checks, the key encryption, the dictation rules, the limits on the shared Groq key, the Groq chat, token sign-in and the MCP endpoint (tools over HTTP, scopes, rate limit, backups) and the workspace operations the tools use. CI runs the tests and the production build.
+`npm test` runs the Vitest suite without a database or network. It covers the date helpers and progress math, the sync rules (409 on stale versions, the size limit, backups) against the real Express app with an in-memory Prisma stand-in, the SSRF checks, the key encryption, the dictation rules, the limits on the shared Groq key, the Groq chat, the text-to-speech requests and their monthly character limit, the read-aloud state, token sign-in and the MCP endpoint (tools over HTTP, scopes, rate limit, backups) and the workspace operations the tools use. CI runs the tests and the production build.
 
 ## Limitations
 
 - No password reset by email, since the app doesn't send emails.
 - Browser dictation depends on the browser (Firefox has none), and some browsers send the audio to their vendor.
+- Google Cloud has no hard spending cap for Text-to-Speech. The app's character limit keeps you inside the free tier, but a budget alert in Google Cloud is a good idea as a second safeguard.
 - Switching the language translates the interface, not your entries.
 - The MCP endpoint signs in with a personal token, not OAuth, so it works with tools that accept a custom header (Claude Code, Cursor, VS Code) but can't be added as a connector in claude.ai.
 - Agents can change tasks, projects and goals only. Notes, journal entries and habits stay out of reach on purpose.

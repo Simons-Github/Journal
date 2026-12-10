@@ -28,6 +28,7 @@ See [`.env.example`](../.env.example) for the full list with comments.
 | `AI_KEYS_SECRET` | Optional. Encrypts stored user API keys; otherwise derived from `JWT_SECRET`. Changing it makes stored keys unreadable |
 | `AI_SERVER_KEY_EMAILS` | Optional. Comma-separated addresses that may use server-side keys |
 | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `YOUTUBE_API_KEY` | Optional server keys, only for the addresses above |
+| `GOOGLE_TTS_API_KEY`, `AI_TTS_CLOUD_VOICE`, `AI_TTS_FREE_CHARS` | Optional. Google Cloud Text-to-Speech (Chirp 3 HD) for the tutor's reading voice, only for the addresses above. Voice defaults to `Sulafat`; the app stops at 900,000 characters per user and month (free tier: 1 million) |
 | `GROQ_API_KEY` | Optional. Voice input and the assistant (for users without an Anthropic key; model: `AI_GROQ_CHAT_MODEL`) for **all** signed-in users, capped below Groq’s free quota (`server/ai/groq.ts`). Keep that Groq account on the Free plan so nothing can be billed |
 | `AI_CHAT_MODEL`, `AI_IMPORT_MODEL`, `AI_VIDEO_MODEL` | Optional model overrides |
 | `AI_DAILY_BUDGET_USD` | Optional default daily cost limit per user (default 1.00) |
