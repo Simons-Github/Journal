@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Target, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Sparkles, Target, Trash2 } from 'lucide-react'
 import { Card, Choice, Deck, Resource, quizSubjects, studyArea, subjectLink, useStore } from '../store'
 import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
@@ -14,6 +14,7 @@ import { api } from '../api'
 import { useSync } from '../sync'
 import { useEditor } from '../components/Editor'
 import { useHoldDrag } from '../components/useHoldDrag'
+import { openAssistant, setStudyCard } from '../components/studyCard'
 import { t as tr } from '../i18n'
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Nochmal', hard: 'Schwer', good: 'Gut', easy: 'Leicht' }
@@ -321,12 +322,30 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
   round.current = shown
   const forThisCard = <A,>(fn: (a: A) => void) => (a: A) => { if (round.current === shown) fn(a) }
   const total = ids.length
-  const card = db.cards.find(c => c.id === queue[0])
+  // Gelöschte Karten (z. B. über einen Vorschlag des Assistenten) fallen aus der Warteschlange,
+  // statt die Sitzung vorzeitig zu beenden
+  const live = useMemo(() => queue.filter(id => db.cards.some(c => c.id === id)), [queue, db.cards])
+  useEffect(() => {
+    if (live.length === queue.length) return
+    if (live[0] !== queue[0]) { setRevealed(false); setAnswer(''); setSelected(new Set()); setNote(SILENT); setDraft(null); setShown(new Date()) }
+    setQueue(live)
+  }, [live, queue])
+  const card = db.cards.find(c => c.id === live[0])
   const deck = db.decks.find(d => d.id === card?.deckId)
   const choices = card && isChoice(card) ? card.choices : null
   // Bei jedem Erscheinen neu gemischt
   const order = useMemo(() => shuffledOrder(choices?.length ?? 0), [card?.id, shown, choices?.length])
   const answeredRight = choices ? checkChoices(choices, selected).correct : null
+  // Karte auf dem Bildschirm für Tutor und Assistent melden
+  const ticked = choices ? [...selected].map(i => choices[i]?.text).filter(Boolean).join(' | ') : ''
+  useEffect(() => {
+    setStudyCard(card ? {
+      id: card.id, deck: deck?.name ?? '', front: card.front, back: card.back,
+      ...(choices && { choices: choices.map(c => ({ text: c.text, correct: c.correct })) }),
+      revealed, answer: choices ? (ticked && `${tr('Angekreuzt')}: ${ticked}`) : answer,
+    } : null)
+  }, [card, deck?.name, choices, revealed, answer, ticked])
+  useEffect(() => () => setStudyCard(null), [])
   const toggle = (i: number) => setSelected(s => { const next = new Set(s); if (!next.delete(i)) next.add(i); return next })
 
   const grade = (g: Grade) => {
@@ -360,6 +379,8 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
       const el = e.target as HTMLElement
       const typing = el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
       const s = state.current
+      // Im Assistenten (Tutor) gelten keine Lern-Kürzel
+      if (el.closest?.('#ai-panel')) return
       // Beim Bearbeiten gelten keine Lern-Kürzel, Esc verwirft nur den Entwurf
       if (s.editing) { if (e.key === 'Escape') setDraft(null); return }
       if (e.key === 'Escape') return onClose()
@@ -421,6 +442,9 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
           <div className="study-card-head">
             <div className="study-label">{tr('Frage')}</div>
             <div className="study-tools">
+              {auth && (
+                <button className="study-ai-btn" onClick={() => openAssistant('tutor')}><Sparkles size={14} strokeWidth={2} /><span>{tr('Tutor')}</span></button>
+              )}
               <FlagButton card={card} />
               <button className="icon-btn" aria-label={tr('Karte bearbeiten')} title={`${tr('Karte bearbeiten')} (E)`} onClick={startEdit}><Pencil size={15} /></button>
             </div>

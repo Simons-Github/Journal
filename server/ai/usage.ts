@@ -11,6 +11,9 @@ const PRICES: Record<string, { input: number; output: number }> = {
   // Gemini (Video-Eingabe; Ausgabe inkl. Denk-Tokens). 3.8 Flash: Einführungspreis bis Ende 2026
   'gemini-3.5-flash-lite': { input: 0.30, output: 2.50 },
   'gemini-3.8-flash': { input: 0.75, output: 3.75 },
+  // Gemini TTS (Ausgabe = Audio-Tokens, 25 pro Sekunde)
+  'gemini-3.8-flash-lite-tts': { input: 0.50, output: 6.00 },
+  'gemini-3.8-flash-tts': { input: 0.50, output: 9.00 },
   // Groq mit eigenem Key (Schätzung; im Free-Plan kostet es nichts)
   'openai/gpt-oss-120b': { input: 0.15, output: 0.60 },
 }
