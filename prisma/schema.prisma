@@ -14,6 +14,8 @@ model User {
   id           String   @id @default(uuid())
   email        String   @unique
   passwordHash String   @map("password_hash")
+  /// Konto im Berger Labs Hub („Login via Berger Labs“), Zuordnung nur über diese ID
+  hubSub       String?  @unique @map("hub_sub")
   createdAt    DateTime @default(now()) @map("created_at")
   /// Eigenes Tageslimit für die KI in US-Dollar (leer = Standard des Servers)
   aiDailyBudgetUsd Float? @map("ai_daily_budget_usd")

@@ -22,7 +22,7 @@ export function secret(): string {
   return s
 }
 
-function setSession(req: Request, res: Response, userId: string) {
+export function setSession(req: Request, res: Response, userId: string) {
   const token = jwt.sign({ sub: userId }, secret(), { expiresIn: `${SESSION_DAYS}d` })
   res.cookie(COOKIE, token, {
     httpOnly: true,
@@ -80,6 +80,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 /** Nur mit Browser-Sitzung: ein Token darf keine Tokens oder Konto-Einstellungen verwalten */
 export function requireSession(req: Request, _res: Response, next: NextFunction) {
   next(req.viaToken ? new HttpError(403, 'Dafür ist eine Anmeldung im Browser nötig') : undefined)
+}
+
+/** Angemeldeter Nutzer aus dem Sitzungs-Cookie, ohne Fehler (für optionale Anmeldung) */
+export function sessionUserId(req: Request): string | null {
+  const token = req.cookies?.[COOKIE]
+  if (!token) return null
+  try { return String((jwt.verify(token, secret()) as jwt.JwtPayload).sub) } catch { return null }
 }
 
 // ---------- Begrenzung von Fehlversuchen ----------

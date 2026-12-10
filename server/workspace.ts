@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { prisma } from './db.js'
 import { requireAuth } from './auth.js'
 import { HttpError, handler } from './http.js'
+import { diffHubEvents, sendHubEvents } from './hub-events.js'
 
 /** Höchstens so viele Sicherungen pro Nutzer aufbewahren */
 const KEEP_VERSIONS = 50
@@ -14,6 +15,7 @@ export const MAX_BYTES = 4 * 1024 * 1024
 
 export type Tx = Prisma.TransactionClient
 export type Row = { data: Prisma.JsonValue; version: number; updatedAt: Date }
+const asObject = (v: Prisma.JsonValue): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>
 const dto = (w: Row) => ({ data: w.data, version: w.version, updatedAt: w.updatedAt })
 
 export async function snapshot(tx: Tx, userId: string, current: Row, reason: string | undefined) {
@@ -73,11 +75,15 @@ workspaceRouter.put('/', handler(async (req, res) => {
       where: { userId },
       data: { data: data as Prisma.InputJsonValue, version: current.version + 1 },
     })
-    return { ok: true as const, w }
+    return { ok: true as const, w, before: current.data }
   })
 
   if (!result.ok) {
     throw new HttpError(409, 'Der Workspace wurde auf einem anderen Gerät geändert', { workspace: dto(result.w) })
+  }
+  // Abgehakte Habits und erledigte Tasks an den Hub melden; nicht bei Import/Wiederherstellung (dann ist `reason` gesetzt)
+  if ('before' in result && result.before !== undefined && !reason) {
+    await sendHubEvents(userId, diffHubEvents(asObject(result.before), data))
   }
   res.json(dto(result.w))
 }))

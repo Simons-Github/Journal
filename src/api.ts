@@ -40,6 +40,8 @@ export const api = {
   tokens: () => request<TokenInfo[]>('/auth/tokens'),
   createToken: (name: string) => request<TokenInfo & { token: string }>('/auth/tokens', json('POST', { name })),
   revokeToken: (id: string) => request<{ ok: true }>(`/auth/tokens/${id}`, json('DELETE', {})),
+  hubLinkCode: (state: string) => request<{ redirect: string }>('/hub/link-code', json('POST', { state })),
+  hubLoginStatus: () => request<{ enabled: boolean; linked: boolean }>('/auth/hub/status'),
 
   getWorkspace: () => request<RemoteWorkspace | null>('/workspace'),
   putWorkspace: (data: unknown, baseVersion: number, opts: { force?: boolean; snapshot?: string } = {}) =>

@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { diffHubEvents, sendHubEvents } from './hub-events.js'
 import type { Prisma } from './generated/prisma/client.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -19,7 +20,8 @@ const MAX_ATTEMPTS = 4
 const asData = (v: Prisma.JsonValue | undefined): Data =>
   (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Data
 
-function backend(userId: string): Backend {
+/** Lesen und Ändern des Workspaces mit Versionsprüfung und Sicherung; `source` erscheint im Namen der Sicherung */
+export function backend(userId: string, source = 'Claude Code'): Backend {
   const load = async () => {
     const w = await prisma.workspace.findUnique({ where: { userId } })
     if (!w) throw new OpError('Es gibt noch keinen Workspace. Melde dich einmal in der App an, damit er synchronisiert wird.')
@@ -39,10 +41,14 @@ function backend(userId: string): Backend {
             data: { data: data as Prisma.InputJsonValue, version: current.version + 1 },
           })
           if (!count) return false
-          await snapshot(tx, userId, current, `Claude Code: ${label}`.slice(0, 80))
+          await snapshot(tx, userId, current, `${source}: ${label}`.slice(0, 80))
           return true
         })
-        if (saved) return result
+        if (saved) {
+          // Änderungen durch den Hub melden nichts zurück (kein Kreislauf)
+          if (source !== 'Hub') await sendHubEvents(userId, diffHubEvents(asData(current.data), data))
+          return result
+        }
       }
       throw new OpError('Der Workspace wird gerade laufend geändert – bitte gleich noch einmal versuchen.')
     },

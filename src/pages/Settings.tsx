@@ -8,6 +8,7 @@ import { today } from '../utils'
 import { PageHeader, Section, Segmented, Tabs } from '../components/ui'
 import { AiSettings } from '../components/AiSettings'
 import { McpSettings } from '../components/McpSettings'
+import { HubLogin } from '../components/HubLogin'
 import { SchedulerSettingsPanel } from '../components/SchedulerSettings'
 import { LANGS, locale, t, useLang } from '../i18n'
 import { useTheme, ThemeMode } from '../theme'
@@ -92,8 +93,9 @@ export default function Settings() {
                     <button className="btn danger" onClick={() => confirm(t('Abmelden? Die Daten bleiben in diesem Browser erhalten.')) && sync.logout()}>{t('Abmelden')}</button>
                   </div>
                   <AccountActions />
+                  <HubLogin loggedIn />
                 </div>
-              ) : <AuthForm />}
+              ) : <><AuthForm /><HubLogin loggedIn={false} /></>}
               <p className="hint small">Server: {API_URL}</p>
             </Section>
           )}

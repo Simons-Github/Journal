@@ -5,13 +5,18 @@ import { authRouter, secret } from './auth.js'
 import { workspaceRouter } from './workspace.js'
 import { aiRouter } from './ai/router.js'
 import { mcpRouter } from './mcp.js'
+import { hubRouter } from './hub.js'
+import { hubLoginRouter } from './hub-login.js'
 import { HttpError } from './http.js'
 
 const app = express()
 
 app.disable('x-powered-by')
 app.set('trust proxy', true)
-app.use(express.json({ limit: '4.5mb' }))
+// Rohen Body behalten: Anfragen vom Berger Labs Hub werden über die exakten Bytes signiert
+app.use(express.json({ limit: '4.5mb', verify: (req, _res, buf) => {
+  if (req.url?.startsWith('/api/hub/')) (req as Request).rawBody = buf.toString('utf8')
+} }))
 app.use(cookieParser())
 
 // Grundlegende Security-Header für alle API-Antworten
@@ -33,10 +38,12 @@ app.use((req, _res, next) => {
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 // Ohne gültiges JWT_SECRET gar nicht erst loslegen (sonst z. B. Konto angelegt, aber kein Login möglich)
 app.use('/api', (_req, _res, next) => { try { secret(); next() } catch (e) { next(e) } })
+app.use('/api/auth/hub', hubLoginRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/workspace', workspaceRouter)
 app.use('/api/ai', aiRouter)
 app.use('/api/mcp', mcpRouter)
+app.use('/api/hub', hubRouter)
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Route nicht gefunden')))
 

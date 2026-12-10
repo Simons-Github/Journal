@@ -20,6 +20,7 @@ import School from './pages/School'
 import Books from './pages/Books'
 import Quiz, { DeckPage } from './pages/Quiz'
 import Settings from './pages/Settings'
+import HubConnect, { HubResume } from './pages/HubConnect'
 import { HOME, NAV, navFor } from './nav'
 import { SyncProvider, statusLabel, useSync } from './sync'
 import { ThemeMode, ThemeProvider, useTheme } from './theme'
@@ -214,6 +215,7 @@ function Shell() {
       <Sidebar />
       <div className="main">
         <ConflictBanner />
+        <HubResume />
         <main className="content">
           <div key={loc.pathname} className="page-enter">
           <ErrorBoundary resetKey={loc.pathname}>
@@ -238,6 +240,7 @@ function Shell() {
               <Route path="/quiz/:id" element={<DeckPage />} />
               <Route path="/buecher" element={<Books />} />
               <Route path="/einstellungen" element={<Settings />} />
+              <Route path="/hub-verbinden" element={<HubConnect />} />
               <Route path="*" element={<Dashboard />} />
             </Routes>
           </ErrorBoundary>
