@@ -86,8 +86,10 @@ export interface AiStatus {
   voiceUsedUp: boolean
   /** Vorlesen mit natürlicher Stimme (Gemini) möglich? */
   speech?: boolean
+  /** Welche natürliche Stimme vorliest */
+  speechProvider?: 'google' | 'gemini' | null
 }
-export type AiProvider = 'anthropic' | 'gemini' | 'youtube' | 'groq'
+export type AiProvider = 'anthropic' | 'gemini' | 'youtube' | 'groq' | 'gcloud'
 export interface AiKeys {
   keys: { provider: AiProvider; last4: string; updatedAt: string }[]
   serverKeys: AiProvider[]
@@ -163,12 +165,12 @@ async function streamEvents<E>(path: string, body: unknown, onEvent: (e: E) => v
   }
 }
 
-/** Text vorlesen lassen (Gemini); liefert eine WAV-Datei */
-async function aiSpeak(text: string, signal?: AbortSignal): Promise<Blob> {
+/** Text vorlesen lassen (Google Cloud oder Gemini); liefert eine MP3- bzw. WAV-Datei */
+async function aiSpeak(text: string, lang: string, signal?: AbortSignal): Promise<Blob> {
   let res: Response
   try {
     res = await fetch(API_URL + '/ai/speak', {
-      method: 'POST', credentials: 'include', signal, body: JSON.stringify({ text }),
+      method: 'POST', credentials: 'include', signal, body: JSON.stringify({ text, lang }),
       headers: { 'Content-Type': 'application/json' },
     })
   } catch (e) {

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../db.js', () => ({ prisma: {} }))
-const { speakable, synthesize, estimateSpeechMicros, ttsModel } = await import('./speech.js')
+const aggregate = vi.fn()
+vi.mock('../db.js', () => ({ prisma: { aiUsage: { aggregate } } }))
+const { speakable, synthesize, synthesizeCloud, cloudVoice, cloudCharsThisMonth, cloudFreeChars, estimateSpeechMicros, ttsModel } = await import('./speech.js')
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
@@ -34,5 +35,41 @@ describe('Vorlesen mit Gemini', () => {
     expect(speakable('**Fett** und `Code`\n\n- Liste')).toBe('Fett und Code - Liste')
     // ca. 100 Sekunden Audio kosten bei Flash-Lite TTS deutlich unter einem Cent
     expect(estimateSpeechMicros('x'.repeat(1500))).toBeLessThan(20_000)
+  })
+})
+
+describe('Vorlesen mit Google Cloud (Chirp 3 HD)', () => {
+  it('schickt Text, deutsche Chirp-Stimme und MP3 und liefert die Audiodaten', async () => {
+    const mp3 = Buffer.from('ID3xxxx')
+    const call = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ audioContent: mp3.toString('base64') })))
+    vi.stubGlobal('fetch', call)
+    const audio = await synthesizeCloud('Hallo!', 'key', 'de')
+    expect(audio.equals(mp3)).toBe(true)
+    const [url, init] = call.mock.calls[0]
+    expect(url).toMatch(/\/v1\/text:synthesize$/)
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('key')
+    expect(JSON.parse(String(init.body))).toEqual({
+      input: { text: 'Hallo!' },
+      voice: { languageCode: 'de-DE', name: 'de-DE-Chirp3-HD-Sulafat' },
+      audioConfig: { audioEncoding: 'MP3' },
+    })
+  })
+
+  it('nimmt für Englisch die englische Stimme', () => {
+    expect(cloudVoice('en')).toBe('en-US-Chirp3-HD-Sulafat')
+  })
+
+  it('meldet einen abgelehnten Key oder eine nicht aktivierte API verständlich', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'disabled' } }), { status: 403 })))
+    await expect(synthesizeCloud('Hallo', 'key', 'de')).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('zählt die Zeichen des Monats und bleibt unter dem Gratis-Kontingent', async () => {
+    aggregate.mockResolvedValueOnce({ _sum: { inputTokens: 1234 } })
+    expect(await cloudCharsThisMonth('u1')).toBe(1234)
+    const where = aggregate.mock.calls[0][0].where
+    expect(where).toMatchObject({ userId: 'u1', model: 'chirp3-hd' })
+    expect(where.createdAt.gte.getDate()).toBe(1)
+    expect(cloudFreeChars()).toBeLessThan(1_000_000)
   })
 })

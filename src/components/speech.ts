@@ -3,7 +3,7 @@ import { ApiError, api } from '../api'
 import { locale } from '../i18n'
 
 /**
- * Vorlesen für den Tutor. Mit Gemini-Key spricht eine natürliche Stimme (Server, /ai/speak),
+ * Vorlesen für den Tutor. Mit Google-Cloud- oder Gemini-Key spricht eine natürliche Stimme (Server, /ai/speak),
  * sonst die beste Stimme, die der Browser bzw. das System anbietet.
  */
 
@@ -51,7 +51,7 @@ function speakBrowser(text: string) {
   synth.speak(u)
 }
 
-// ---------- Natürliche Stimme (Gemini) ----------
+// ---------- Natürliche Stimme (Server) ----------
 /** Gratis-Kontingent (oder Tageslimit) erschöpft: so lange die Stimme des Geräts nehmen, statt jedes Mal neu zu fragen */
 const PAUSE_MS = 15 * 60_000
 let pausedUntil = 0
@@ -116,7 +116,7 @@ export async function speak(raw: string, natural: boolean) {
   try {
     let url = cache.get(text)
     if (!url) {
-      url = URL.createObjectURL(await api.aiSpeak(text, ctrl.signal))
+      url = URL.createObjectURL(await api.aiSpeak(text, locale().startsWith('en') ? 'en' : 'de', ctrl.signal))
       cache.set(text, url)
     }
     if (ctrl.signal.aborted) return

@@ -1,6 +1,57 @@
+import { prisma } from '../db.js'
 import { HttpError } from '../http.js'
 import { priceOf, type Usage } from './usage.js'
 
+/**
+ * Vorlesen mit natürlicher Stimme. Erste Wahl: Google Cloud Text-to-Speech (Chirp 3 HD), schnell
+ * und bis 1 Mio. Zeichen im Monat gratis. Sonst Gemini TTS (klingt ähnlich, braucht aber mehrere Sekunden).
+ */
+
+// ---------- Google Cloud Text-to-Speech (Chirp 3 HD) ----------
+export const CLOUD_MODEL = 'chirp3-hd'
+const cloudBase = () => process.env.GOOGLE_TTS_API_BASE || 'https://texttospeech.googleapis.com/v1'
+/** Dieselben Stimmen wie bei Gemini; „Sulafat“ ist die warme */
+export const cloudVoice = (lang: 'de' | 'en') => `${lang === 'en' ? 'en-US' : 'de-DE'}-Chirp3-HD-${process.env.AI_TTS_CLOUD_VOICE || 'Sulafat'}`
+/** Google schenkt 1 Mio. Zeichen pro Monat; die App hört mit Abstand davor auf, damit nie etwas berechnet wird */
+export const cloudFreeChars = () => {
+  const v = Number(process.env.AI_TTS_FREE_CHARS)
+  return Number.isFinite(v) && v > 0 ? v : 900_000
+}
+const startOfMonth = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d }
+/** Vorgelesene Zeichen in diesem Monat (gezählt in inputTokens) */
+export async function cloudCharsThisMonth(userId: string): Promise<number> {
+  const r = await prisma.aiUsage.aggregate({ where: { userId, model: CLOUD_MODEL, createdAt: { gte: startOfMonth() } }, _sum: { inputTokens: true } })
+  return r._sum.inputTokens ?? 0
+}
+
+export async function synthesizeCloud(text: string, key: string, lang: 'de' | 'en', signal?: AbortSignal): Promise<Buffer> {
+  let res: Response
+  try {
+    res = await fetch(`${cloudBase()}/text:synthesize`, {
+      method: 'POST',
+      signal: signal ?? AbortSignal.timeout(20_000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        input: { text },
+        voice: { languageCode: lang === 'en' ? 'en-US' : 'de-DE', name: cloudVoice(lang) },
+        audioConfig: { audioEncoding: 'MP3' },
+      }),
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new HttpError(502, 'Google Text-to-Speech ist nicht erreichbar')
+  }
+  const body = await res.json().catch(() => null) as { audioContent?: string; error?: { message?: string } } | null
+  if (!res.ok || !body?.audioContent) {
+    console.error('[ai/speak]', res.status, body?.error?.message ?? '')
+    if (res.status === 429) throw new HttpError(429, 'Google Text-to-Speech ist gerade ausgelastet – bitte später erneut versuchen')
+    if (res.status === 401 || res.status === 403) throw new HttpError(400, 'Dein Google-Cloud-Key wurde abgelehnt oder die Text-to-Speech API ist nicht aktiviert')
+    throw new HttpError(502, `Fehler bei Google Text-to-Speech (${res.status})`)
+  }
+  return Buffer.from(body.audioContent, 'base64')
+}
+
+// ---------- Gemini TTS ----------
 /**
  * Vorlesen mit natürlicher Stimme über Gemini TTS (Interactions API, wie gemini.ts).
  * Das Modell erkennt die Sprache selbst; zurück kommt eine fertige WAV-Datei (24 kHz, mono, 16 Bit).
