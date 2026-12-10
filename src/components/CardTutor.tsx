@@ -120,9 +120,9 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
               ? t('Frag nach, was an der Antwort unklar ist – ich erkläre es dir.')
               : t('Du kommst nicht drauf? Ich gebe dir Tipps, ohne die Antwort zu verraten.')}</p>
             {status?.provider === 'groq' && <p className="muted small">{t('Hier antwortet ein offenes Modell über Groq. Die Karte und deine Fragen gehen an Groq.')}</p>}
-            {natural && voiceOn && !quotaHit && <p className="muted small">{t('Vorgelesen wird mit einer natürlichen Stimme von Google Gemini; die Antworten gehen dafür an Google (mit Gratis-Key darf Google sie zur Verbesserung nutzen).')}</p>}
-            {natural && voiceOn && quotaHit && <p className="muted small">{t('Das Gratis-Kontingent von Gemini ist gerade aufgebraucht – vorgelesen wird vorerst mit der Stimme des Geräts.')}</p>}
-            {status && !natural && voiceOn && <p className="small"><Link className="link" to="/einstellungen#ki">{t('Natürlichere Stimme: kostenlosen Gemini-Key hinterlegen')}</Link></p>}
+            {natural && voiceOn && !quotaHit && <p className="muted small">{t(status?.speechProvider === 'gemini' ? 'Vorgelesen wird mit einer natürlichen Stimme von Google Gemini; die Antworten gehen dafür an Google (mit Gratis-Key darf Google sie zur Verbesserung nutzen).' : 'Vorgelesen wird mit einer natürlichen Stimme von Google; die Antworten gehen dafür an Google.')}{status?.speechProvider === 'gemini' && <> <Link className="link" to="/einstellungen#ki">{t('Schneller vorlesen: Google-Cloud-Key hinterlegen')}</Link></>}</p>}
+            {natural && voiceOn && quotaHit && <p className="muted small">{t('Das Kontingent für die natürliche Stimme ist gerade aufgebraucht – vorgelesen wird vorerst mit der Stimme des Geräts.')}</p>}
+            {status && !natural && voiceOn && <p className="small"><Link className="link" to="/einstellungen#ki">{t('Natürlichere Stimme: Google-Cloud-Key hinterlegen')}</Link></p>}
           </div>
         )}
         {items.map((it, i) => (

@@ -11,11 +11,11 @@ import { apiBase } from './groq.js'
  * Ausnahme Groq: Der Server-Key gilt für alle angemeldeten Nutzer, begrenzt aufs Gratis-Kontingent (siehe groq.ts).
  */
 
-export const PROVIDERS = ['anthropic', 'gemini', 'youtube', 'groq'] as const
+export const PROVIDERS = ['anthropic', 'gemini', 'youtube', 'groq', 'gcloud'] as const
 export type Provider = (typeof PROVIDERS)[number]
 export type Keys = Partial<Record<Provider, string>>
 
-const ENV: Record<Provider, string> = { anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', youtube: 'YOUTUBE_API_KEY', groq: 'GROQ_API_KEY' }
+const ENV: Record<Provider, string> = { anthropic: 'ANTHROPIC_API_KEY', gemini: 'GEMINI_API_KEY', youtube: 'YOUTUBE_API_KEY', groq: 'GROQ_API_KEY', gcloud: 'GOOGLE_TTS_API_KEY' }
 
 // ---------- Verschlüsselung ----------
 function masterKey(): Buffer {
@@ -76,6 +76,7 @@ export function requireKey(keys: Keys, p: Provider): string {
     ? 'Hinterlege zuerst einen API-Key (Groq oder Anthropic) in den Einstellungen'
     : p === 'groq' ? 'Für die Spracheingabe hinterlege deinen Groq-API-Key in den Einstellungen'
     : p === 'gemini' ? 'Für YouTube-Videos hinterlege deinen Gemini-API-Key in den Einstellungen'
+    : p === 'gcloud' ? 'Für die natürliche Vorlese-Stimme hinterlege deinen Google-Cloud-Key in den Einstellungen'
       : 'Für YouTube-Playlists hinterlege deinen YouTube-API-Key in den Einstellungen')
 }
 
@@ -101,12 +102,14 @@ export async function verifyKey(p: Provider, key: string): Promise<void> {
   }
   const url = p === 'gemini'
     ? `${process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta'}/models?pageSize=1`
+    : p === 'gcloud' ? `${process.env.GOOGLE_TTS_API_BASE || 'https://texttospeech.googleapis.com/v1'}/voices?languageCode=de-DE`
     : `${process.env.YOUTUBE_API_BASE || 'https://www.googleapis.com/youtube/v3'}/videos?part=id&id=jNQXAC9IVRw`
   let res: Response
   try { res = await fetch(url, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15_000) }) } catch {
     throw new HttpError(502, 'Google ist gerade nicht erreichbar – bitte später erneut versuchen')
   }
   if (res.ok) return
+  if (res.status === 403 && p === 'gcloud') throw new HttpError(400, 'Für diesen Key ist die Cloud Text-to-Speech API nicht aktiviert (Google Cloud Console → APIs)')
   if (res.status === 403 && p === 'youtube') throw new HttpError(400, 'Für diesen Key ist die YouTube Data API v3 nicht aktiviert (Google Cloud Console → APIs)')
   if (res.status === 400 || res.status === 401 || res.status === 403) throw new HttpError(400, 'Google lehnt diesen Key ab – bitte prüfen')
   throw new HttpError(502, `Google antwortet mit Fehler ${res.status}`)

@@ -14,7 +14,7 @@ import { prisma } from '../db.js'
 import { parseYouTube, playlistText, videoInfo } from './youtube.js'
 import { fetchCoursePages } from './fetchPage.js'
 import { WEB_TOOLS, WEB_TOOL_NAMES, allowedSites, runWebTool } from './webTools.js'
-import { MAX_SPEECH_CHARS, estimateSpeechMicros, speakable, synthesize } from './speech.js'
+import { CLOUD_MODEL, MAX_SPEECH_CHARS, cloudCharsThisMonth, cloudFreeChars, estimateSpeechMicros, speakable, synthesize, synthesizeCloud } from './speech.js'
 import { CARD_TOOLS, CARD_TOOL_NAMES, runCardTool, studyHint, tutorPrompt, type CardProposal } from './cardTools.js'
 
 /**
@@ -131,8 +131,9 @@ aiRouter.get('/status', handler(async (req, res) => {
     /** Spracheingabe über Groq, sonst Diktat des Browsers */
     transcribe: Boolean(keys.groq) && !voiceUsedUp,
     voiceUsedUp,
-    /** Vorlesen mit natürlicher Stimme (Gemini), sonst die Stimme des Browsers */
-    speech: Boolean(keys.gemini),
+    /** Vorlesen mit natürlicher Stimme (Google Cloud, sonst Gemini), sonst die Stimme des Browsers */
+    speech: Boolean(keys.gcloud || keys.gemini),
+    speechProvider: keys.gcloud ? 'google' : keys.gemini ? 'gemini' : null,
   })
 }))
 
@@ -153,20 +154,31 @@ aiRouter.post('/transcribe', handler(async (req, res) => {
 
 // ---------- Vorlesen ----------
 aiRouter.post('/speak', handler(async (req, res) => {
-  const { text } = z.object({ text: z.string().trim().min(1, 'Text fehlt').max(4000) }).parse(req.body)
+  const { text, lang } = z.object({ text: z.string().trim().min(1, 'Text fehlt').max(4000), lang: z.enum(['de', 'en']).default('de') }).parse(req.body)
   const userId = req.userId!
   const { keys } = await keysFor(userId)
-  const key = requireKey(keys, 'gemini')
   const clean = speakable(text).slice(0, MAX_SPEECH_CHARS)
   if (!clean) throw new HttpError(400, 'Text fehlt')
-  await assertBudget(userId, estimateSpeechMicros(clean))
   const abort = new AbortController()
   res.on('close', () => { if (!res.writableFinished) abort.abort() })
+  res.setHeader('Cache-Control', 'no-store')
+
+  // Google Cloud: schnell und im Gratis-Kontingent; danach Gemini, falls hinterlegt
+  const cloudLeft = keys.gcloud ? (await cloudCharsThisMonth(userId)) + clean.length <= cloudFreeChars() : false
+  if (keys.gcloud && cloudLeft) {
+    const audio = await synthesizeCloud(clean, keys.gcloud, lang, abort.signal)
+    await recordUsage(userId, CLOUD_MODEL, { inputTokens: clean.length, outputTokens: 0, costMicros: 0 })
+    res.setHeader('Content-Type', 'audio/mpeg')
+    res.end(audio)
+    return
+  }
+  if (keys.gcloud && !keys.gemini) throw new HttpError(429, 'Das Gratis-Kontingent für die Vorlese-Stimme ist diesen Monat aufgebraucht')
+  const key = requireKey(keys, 'gemini')
+  await assertBudget(userId, estimateSpeechMicros(clean))
   try {
     const { audio, usage, model } = await synthesize(clean, key, abort.signal)
     await recordUsage(userId, model, usage)
     res.setHeader('Content-Type', 'audio/wav')
-    res.setHeader('Cache-Control', 'no-store')
     res.end(audio)
   } catch (e) {
     const failed = e as { usage?: Usage; model?: string }
