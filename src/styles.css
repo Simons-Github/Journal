@@ -917,7 +917,12 @@ h1, h2, h3, p { margin: 0; }
 .tutor-speak { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 11px; color: var(--muted); }
 .tutor-speak.on { color: var(--tutor); }
 .tutor-speak:hover { background: var(--surface-2); }
-.study-ai-btn { display: none; color: var(--tutor); }
+.study-ai-btn {
+  display: none; align-items: center; align-self: center; gap: 5px; height: 30px; padding: 0 11px 0 9px; margin-right: 2px; border-radius: 999px;
+  background: var(--tutor-soft); color: var(--tutor-text); font-size: 0.8125rem; font-weight: 600;
+}
+.study-ai-btn svg { color: var(--tutor); }
+.study-ai-btn:active { transform: scale(0.96); }
 /* Vorher/Nachher bei Kartenvorschlägen */
 .card-diff .ai-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.84375rem; line-height: 1.45; }
 .card-diff-kind { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
@@ -929,7 +934,7 @@ h1, h2, h3, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .tutor-mic.on { animation: none; box-shadow: 0 0 0 3px var(--tutor-soft); } }
 
 @media (max-width: 860px) {
-  .study-ai-btn { display: grid; }
+  .study-ai-btn { display: inline-flex; }
   .ai-launch { bottom: calc(76px + env(safe-area-inset-bottom)); right: 14px; padding: 10px; }
   .ai-launch span { display: none; }
   .ai-panel { inset: 0; width: auto; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); transform: translateY(100%); }

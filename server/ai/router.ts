@@ -14,6 +14,7 @@ import { prisma } from '../db.js'
 import { parseYouTube, playlistText, videoInfo } from './youtube.js'
 import { fetchCoursePages } from './fetchPage.js'
 import { WEB_TOOLS, WEB_TOOL_NAMES, allowedSites, runWebTool } from './webTools.js'
+import { MAX_SPEECH_CHARS, estimateSpeechMicros, speakable, synthesize } from './speech.js'
 import { CARD_TOOLS, CARD_TOOL_NAMES, runCardTool, studyHint, tutorPrompt, type CardProposal } from './cardTools.js'
 
 /**
@@ -130,6 +131,8 @@ aiRouter.get('/status', handler(async (req, res) => {
     /** Spracheingabe über Groq, sonst Diktat des Browsers */
     transcribe: Boolean(keys.groq) && !voiceUsedUp,
     voiceUsedUp,
+    /** Vorlesen mit natürlicher Stimme (Gemini), sonst die Stimme des Browsers */
+    speech: Boolean(keys.gemini),
   })
 }))
 
@@ -146,6 +149,30 @@ aiRouter.post('/transcribe', handler(async (req, res) => {
   const { keys, source } = await keysFor(req.userId!)
   const key = requireKey(keys, 'groq')
   res.json({ text: await transcribe({ ...body, audio: Buffer.from(audio, 'base64') }, { key, shared: source.groq === 'server', userId: req.userId! }) })
+}))
+
+// ---------- Vorlesen ----------
+aiRouter.post('/speak', handler(async (req, res) => {
+  const { text } = z.object({ text: z.string().trim().min(1, 'Text fehlt').max(4000) }).parse(req.body)
+  const userId = req.userId!
+  const { keys } = await keysFor(userId)
+  const key = requireKey(keys, 'gemini')
+  const clean = speakable(text).slice(0, MAX_SPEECH_CHARS)
+  if (!clean) throw new HttpError(400, 'Text fehlt')
+  await assertBudget(userId, estimateSpeechMicros(clean))
+  const abort = new AbortController()
+  res.on('close', () => { if (!res.writableFinished) abort.abort() })
+  try {
+    const { audio, usage, model } = await synthesize(clean, key, abort.signal)
+    await recordUsage(userId, model, usage)
+    res.setHeader('Content-Type', 'audio/wav')
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(audio)
+  } catch (e) {
+    const failed = e as { usage?: Usage; model?: string }
+    if (failed.usage) await recordUsage(userId, failed.model ?? 'gemini-tts', failed.usage).catch(() => {})
+    throw e
+  }
 }))
 
 aiRouter.post('/chat', handler(async (req, res) => {

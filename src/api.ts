@@ -50,6 +50,7 @@ export const api = {
   aiStatus: () => request<AiStatus>('/ai/status'),
   aiTranscribe: (body: { audio: string; type: string; lang: string; context?: string }) => request<{ text: string }>('/ai/transcribe', json('POST', body)),
   aiChat,
+  aiSpeak,
   aiCourse,
   aiKeys: () => request<AiKeys>('/ai/keys'),
   aiSaveKey: (provider: AiProvider, key: string) => request<AiKeys>(`/ai/keys/${provider}`, json('PUT', { key })),
@@ -81,6 +82,8 @@ export interface AiStatus {
   transcribe: boolean
   /** Gratis-Kontingent des Servers aufgebraucht und kein eigener Key */
   voiceUsedUp: boolean
+  /** Vorlesen mit natürlicher Stimme (Gemini) möglich? */
+  speech?: boolean
 }
 export type AiProvider = 'anthropic' | 'gemini' | 'youtube' | 'groq'
 export interface AiKeys {
@@ -156,6 +159,25 @@ async function streamEvents<E>(path: string, body: unknown, onEvent: (e: E) => v
     }
     if (done) break
   }
+}
+
+/** Text vorlesen lassen (Gemini); liefert eine WAV-Datei */
+async function aiSpeak(text: string, signal?: AbortSignal): Promise<Blob> {
+  let res: Response
+  try {
+    res = await fetch(API_URL + '/ai/speak', {
+      method: 'POST', credentials: 'include', signal, body: JSON.stringify({ text }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new ApiError('Server nicht erreichbar', 0)
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => null)
+    throw new ApiError(err?.error || `Fehler ${res.status}`, res.status, err ?? undefined)
+  }
+  return res.blob()
 }
 
 /** Schickt eine Nachricht an den Assistenten; die Antwort kommt Zeile für Zeile als Ereignis */

@@ -1,41 +1,18 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { ArrowUp, Layers, LoaderCircle, Mic, Square, Volume2, VolumeX } from 'lucide-react'
 import { AiMessage, AiStatus, AiStudyCard, ApiError, api } from '../api'
-import { getLang, locale, t, useLang } from '../i18n'
+import { getLang, t, useLang } from '../i18n'
 import { today } from '../utils'
 import { VoiceNote, useRecorder } from './useRecorder'
 import { useDictation } from './useDictation'
 import { appendDictation } from '../dictation'
+import { Link } from 'react-router'
+import { canSpeak, hush, loadVoices, speak, unlockSpeech, useNaturalPaused } from './speech'
 
 interface Item { role: 'user' | 'assistant'; text: string; error?: string }
 
 const SPEAK_KEY = '12wm-tutor-speak'
 const loadSpeak = () => { try { return localStorage.getItem(SPEAK_KEY) !== 'off' } catch { return true } }
-
-/** Vorlesen über die Sprachausgabe des Browsers (kostenlos, ohne Key) */
-const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window
-function speak(text: string) {
-  if (!canSpeak() || !text.trim()) return
-  const synth = window.speechSynthesis
-  synth.cancel()
-  const u = new SpeechSynthesisUtterance(text.replace(/[*_`#>]/g, ''))
-  const lang = locale()
-  u.lang = lang
-  const voices = synth.getVoices().filter(v => v.lang.replace('_', '-').startsWith(lang.slice(0, 2)))
-  // Eine lokale Stimme der passenden Region bevorzugen, sonst irgendeine in der Sprache
-  u.voice = voices.find(v => v.lang.replace('_', '-') === lang && v.localService) ?? voices.find(v => v.localService) ?? voices[0] ?? null
-  synth.speak(u)
-}
-const hush = () => { if (canSpeak()) window.speechSynthesis.cancel() }
-/** iOS spricht nur, wenn die Sprachausgabe einmal direkt durch einen Tipp gestartet wurde */
-let unlocked = false
-function unlockSpeech() {
-  if (unlocked || !canSpeak()) return
-  unlocked = true
-  const u = new SpeechSynthesisUtterance('')
-  u.volume = 0
-  window.speechSynthesis.speak(u)
-}
 
 const SILENT: VoiceNote = { busy: false, error: '' }
 
@@ -55,6 +32,9 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
   const listRef = useRef<HTMLDivElement>(null)
   const latest = useRef({ card, history, busy, voiceOn })
   latest.current = { card, history, busy, voiceOn }
+  const quotaHit = useNaturalPaused()
+  const natural = !!status?.speech
+  useEffect(loadVoices, [])
 
   // Neue Karte: neues Gespräch
   useEffect(() => {
@@ -87,7 +67,7 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
         else if (e.t === 'done') {
           setHistory([...h, ...e.messages])
           if (!reply.trim()) patchLast(it => ({ ...it, error: t('Keine Antwort erhalten – bitte noch einmal versuchen.') }))
-          else if (latest.current.voiceOn) speak(reply)
+          else if (latest.current.voiceOn) void speak(reply, natural)
         }
         else if (e.t === 'error') patchLast(it => ({ ...it, error: t(e.error) }))
       }, ctrl.signal)
@@ -140,13 +120,16 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
               ? t('Frag nach, was an der Antwort unklar ist – ich erkläre es dir.')
               : t('Du kommst nicht drauf? Ich gebe dir Tipps, ohne die Antwort zu verraten.')}</p>
             {status?.provider === 'groq' && <p className="muted small">{t('Hier antwortet ein offenes Modell über Groq. Die Karte und deine Fragen gehen an Groq.')}</p>}
+            {natural && voiceOn && !quotaHit && <p className="muted small">{t('Vorgelesen wird mit einer natürlichen Stimme von Google Gemini; die Antworten gehen dafür an Google (mit Gratis-Key darf Google sie zur Verbesserung nutzen).')}</p>}
+            {natural && voiceOn && quotaHit && <p className="muted small">{t('Das Gratis-Kontingent von Gemini ist gerade aufgebraucht – vorgelesen wird vorerst mit der Stimme des Geräts.')}</p>}
+            {status && !natural && voiceOn && <p className="small"><Link className="link" to="/einstellungen#ki">{t('Natürlichere Stimme: kostenlosen Gemini-Key hinterlegen')}</Link></p>}
           </div>
         )}
         {items.map((it, i) => (
           <div key={i} className={`ai-msg ${it.role}`}>
             {it.text && <div className="ai-bubble">{it.text.trim()}</div>}
             {it.role === 'assistant' && it.text && !busy && voiceOn && i === items.length - 1 && (
-              <button className="ai-link tutor-replay" onClick={() => speak(it.text)}>{t('Nochmal vorlesen')}</button>
+              <button className="ai-link tutor-replay" onClick={() => { unlockSpeech(); void speak(it.text, natural) }}>{t('Nochmal vorlesen')}</button>
             )}
             {it.error && <div className="ai-error" role="alert">{it.error}</div>}
           </div>

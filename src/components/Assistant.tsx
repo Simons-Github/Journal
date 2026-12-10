@@ -218,14 +218,14 @@ export function Assistant() {
   return (
     <>
       <button className={`ai-launch ${open ? 'is-open' : ''} ${studyCard ? 'study-mode' : ''}`} onClick={() => { if (!open && studyCard) setTab('tutor'); setOpen(o => !o) }} aria-expanded={open} aria-controls="ai-panel">
-        <Sparkles size={18} strokeWidth={1.9} /><span>{studyCard ? t('Frag zur Karte') : t('Assistent')}</span>
+        <Sparkles size={18} strokeWidth={1.9} /><span>{studyCard ? t('Tutor') : t('Assistent')}</span>
       </button>
 
       <aside id="ai-panel" className={`ai-panel ${open ? 'open' : ''} ${showTutor ? 'tutor-mode' : ''}`} aria-label={t('Assistent')}>
         <header className="ai-head">
           {studyCard ? (
             <span className="ai-tabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'tutor'} className={tab === 'tutor' ? 'on' : ''} onClick={() => setTab('tutor')}>{t('Zu dieser Karte')}</button>
+              <button role="tab" aria-selected={tab === 'tutor'} className={tab === 'tutor' ? 'on' : ''} onClick={() => setTab('tutor')}>{t('Tutor')}</button>
               <button role="tab" aria-selected={tab === 'assistant'} className={tab === 'assistant' ? 'on' : ''} onClick={() => setTab('assistant')}>{t('Assistent')}</button>
             </span>
           ) : (

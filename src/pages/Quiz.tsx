@@ -443,7 +443,7 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
             <div className="study-label">{tr('Frage')}</div>
             <div className="study-tools">
               {auth && (
-                <button className="icon-btn study-ai-btn" aria-label={tr('Frag zur Karte')} title={tr('Frag zur Karte')} onClick={() => openAssistant('tutor')}><Sparkles size={15} /></button>
+                <button className="study-ai-btn" onClick={() => openAssistant('tutor')}><Sparkles size={14} strokeWidth={2} /><span>{tr('Tutor')}</span></button>
               )}
               <FlagButton card={card} />
               <button className="icon-btn" aria-label={tr('Karte bearbeiten')} title={`${tr('Karte bearbeiten')} (E)`} onClick={startEdit}><Pencil size={15} /></button>
