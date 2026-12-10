@@ -102,11 +102,26 @@ export interface AiProposal {
   project: { id: string; name: string } | { newName: string } | null
   tasks: { title: string; due?: string; priority: '' | 'Hoch' | 'Mittel' | 'Gering' }[]
 }
+/** Vorschlag für Karteikarten: ändern, neu anlegen, löschen – gespeichert wird erst beim Übernehmen */
+export interface AiCardProposal {
+  id: string
+  edits: { cardId: string; front?: string; back?: string }[]
+  create: { deckId: string; front: string; back: string }[]
+  remove: string[]
+}
+/** Karte, die in der Lernsitzung gerade zu sehen ist (für Tutor und Assistent) */
+export interface AiStudyCard {
+  id: string; deck: string; front: string; back: string
+  choices?: { text: string; correct: boolean }[]
+  revealed: boolean
+  answer?: string
+}
 export type AiEvent =
   | { t: 'text'; v: string }
   | { t: 'tool'; name: string; input: Record<string, unknown> }
   | { t: 'sources'; items: AiSource[] }
   | { t: 'proposal'; proposal: AiProposal }
+  | { t: 'cards'; proposal: AiCardProposal }
   | { t: 'import'; url: string }
   | { t: 'done'; messages: AiMessage[]; stop: string | null }
   | { t: 'error'; error: string }
@@ -144,7 +159,7 @@ async function streamEvents<E>(path: string, body: unknown, onEvent: (e: E) => v
 }
 
 /** Schickt eine Nachricht an den Assistenten; die Antwort kommt Zeile für Zeile als Ereignis */
-function aiChat(body: { history: AiMessage[]; text: string; lang: string; today: string }, onEvent: (e: AiEvent) => void, signal?: AbortSignal) {
+function aiChat(body: { history: AiMessage[]; text: string; lang: string; today: string; mode?: 'assistant' | 'tutor'; card?: AiStudyCard }, onEvent: (e: AiEvent) => void, signal?: AbortSignal) {
   return streamEvents<AiEvent>('/ai/chat', body, onEvent, signal)
 }
 

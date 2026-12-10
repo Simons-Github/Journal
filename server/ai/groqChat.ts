@@ -99,7 +99,9 @@ async function complete(auth: GroqAuth, system: string, messages: Msg[], tools: 
   const model = groqModel()
   const fixed = tokens(system) + tokens(tools)
   const body = {
-    model, messages: [{ role: 'system', content: system }, ...fit(messages, MAX_INPUT - fixed)], tools,
+    model, messages: [{ role: 'system', content: system }, ...fit(messages, MAX_INPUT - fixed)],
+    // Eine leere Werkzeug-Liste lehnt die API ab (Tutor-Modus braucht keine Werkzeuge)
+    ...(tools.length ? { tools } : {}),
     max_completion_tokens: MAX_OUTPUT, reasoning_effort: 'low', include_reasoning: false,
   }
   for (let attempt = 0; ; attempt++) {

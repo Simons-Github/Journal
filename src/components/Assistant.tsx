@@ -1,10 +1,13 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ArrowUp, BookOpen, Brain, Globe, NotebookPen, Plus, Sparkles, Square, X } from 'lucide-react'
-import { AiEvent, AiMessage, AiProposal, AiSource, AiStatus, ApiError, api } from '../api'
+import { AiCardProposal, AiEvent, AiMessage, AiProposal, AiSource, AiStatus, ApiError, api } from '../api'
 import { useSync } from '../sync'
 import { useEditor } from './Editor'
 import { ProposalCard, ProposalResult } from './ProposalCard'
+import { CardProposalCard, CardProposalResult } from './CardProposalCard'
+import { CardTutor } from './CardTutor'
+import { AssistantTab, onOpenAssistant, useStudyCard } from './studyCard'
 import { CourseImportButton } from './CourseImport'
 import { t, useLang } from '../i18n'
 import { today } from '../utils'
@@ -13,6 +16,9 @@ import { today } from '../utils'
 interface Item {
   role: 'user' | 'assistant'; text: string; sources?: AiSource[]; error?: string
   proposals?: AiProposal[]
+  /** Vorschläge für Karteikarten */
+  cardProposals?: AiCardProposal[]
+  cardResults?: Record<string, CardProposalResult>
   /** Links, für die der Assistent den Kurs-Import anbietet */
   imports?: string[]
   /** Was der Nutzer mit den Vorschlägen gemacht hat, nach Vorschlags-ID */
@@ -28,6 +34,14 @@ function load(): Saved {
 function save(s: Saved | null) {
   try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY) } catch { /* ignore */ }
 }
+
+/** In der Lernsitzung: Vorschläge rund um die Karten */
+const STUDY_SUGGESTIONS = [
+  'Formuliere diese Karte verständlicher',
+  'Teile diese Karte in kleinere Karten auf',
+  'Ergänze passende Karten zu diesem Thema',
+  'Prüf meine gemerkten Karten',
+]
 
 const SUGGESTIONS = [
   'Was steht diese Woche an?',
@@ -49,6 +63,8 @@ function activity(e: Extract<AiEvent, { t: 'tool' }>): string {
       return e.input.include_subpages ? t('Lese {host} mit Unterseiten', { host }) : t('Lese {host}', { host })
     }
     case 'open_course_import': return t('Bereite den Kurs-Import vor')
+    case 'list_decks': case 'list_cards': return t('Schaue in deine Karteikarten')
+    case 'propose_card_changes': return t('Stelle Kartenänderungen zusammen')
     default: return t('Arbeite …')
   }
 }
@@ -85,6 +101,10 @@ export function Assistant() {
   const sync = useSync()
   const { lang } = useLang()
   const [open, setOpen] = useState(false)
+  /** In der Lernsitzung: Tutor zur Karte oder normaler Assistent */
+  const studyCard = useStudyCard()
+  const [tab, setTab] = useState<AssistantTab>('tutor')
+  const showTutor = !!studyCard && tab === 'tutor'
   const [chat, setChat] = useState<Saved>(load)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -94,19 +114,26 @@ export function Assistant() {
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
+  useEffect(() => onOpenAssistant(next => { setTab(next); setOpen(true) }), [])
+  // Neue Lernsitzung: zuerst der Tutor
+  const studying = !!studyCard
+  useEffect(() => { if (studying) setTab('tutor') }, [studying])
   useEffect(() => { save(chat.items.length ? chat : null) }, [chat])
   // Abgemeldet: Chat-Verlauf (enthält Inhalte aus den Notizen) aus dem Browser löschen
   useEffect(() => { if (!sync.auth) { abort.current?.abort(); setChat(EMPTY) } }, [sync.auth])
   useEffect(() => {
     if (!open || !sync.auth) return
     api.aiStatus().then(setStatus).catch(() => setStatus(null))
-    inputRef.current?.focus()
-  }, [open, sync.auth])
+    if (!showTutor) inputRef.current?.focus()
+  }, [open, sync.auth, showTutor])
   useEffect(() => {
     if (!open) return
-    const h = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal')) setOpen(false) }
-    window.addEventListener('keydown', h)
-    return () => window.removeEventListener('keydown', h)
+    // Vor der Lernsitzung abfangen: Esc schließt nur das Panel, nicht die Sitzung
+    const h = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.modal')) { e.stopImmediatePropagation(); setOpen(false) }
+    }
+    window.addEventListener('keydown', h, true)
+    return () => window.removeEventListener('keydown', h, true)
   }, [open])
   useEffect(() => {
     const el = listRef.current
@@ -127,7 +154,9 @@ export function Assistant() {
     abort.current = ctrl
     try {
       await sync.flush() // damit der Assistent den aktuellen Stand sieht
-      await api.aiChat({ history, text, lang, today: today() }, e => {
+      // Aus der Lernsitzung: die Karte auf dem Bildschirm mitschicken („diese Karte“)
+      const card = studyCard ? { ...studyCard, answer: undefined } : undefined
+      await api.aiChat({ history, text, lang, today: today(), card }, e => {
         if (e.t === 'text') { setDoing(''); patchLast(it => ({ ...it, text: it.text + e.v })) }
         else if (e.t === 'tool') { setDoing(activity(e)); patchLast(it => (it.text && !it.text.endsWith('\n') ? { ...it, text: it.text + '\n\n' } : it)) }
         else if (e.t === 'sources') patchLast(it => {
@@ -135,13 +164,14 @@ export function Assistant() {
           return { ...it, sources: [...(it.sources ?? []), ...e.items.filter(s => !known.has(s.kind + s.id))] }
         })
         else if (e.t === 'proposal') patchLast(it => ({ ...it, proposals: [...(it.proposals ?? []), e.proposal] }))
+        else if (e.t === 'cards') patchLast(it => ({ ...it, cardProposals: [...(it.cardProposals ?? []), e.proposal] }))
         else if (e.t === 'import') patchLast(it => ({ ...it, imports: [...new Set([...(it.imports ?? []), e.url])] }))
         else if (e.t === 'done') {
           setChat(c => ({ ...c, history: [...history, ...e.messages] }))
           // Ohne sichtbare Antwort nicht stumm bleiben: Ablehnung oder abgebrochener Durchlauf
           patchLast(it => {
             if (e.stop === 'refusal') return { ...it, error: t('Der Assistent hat diese Anfrage abgelehnt. Formuliere sie anders oder beginne einen neuen Chat.') }
-            if (!it.text.trim() && !it.proposals?.length && !it.imports?.length) return { ...it, error: t('Keine Antwort erhalten – bitte noch einmal versuchen.') }
+            if (!it.text.trim() && !it.proposals?.length && !it.cardProposals?.length && !it.imports?.length) return { ...it, error: t('Keine Antwort erhalten – bitte noch einmal versuchen.') }
             if (e.stop === 'max_tokens') return { ...it, text: it.text + ' …' }
             return it
           })
@@ -171,21 +201,38 @@ export function Assistant() {
     }))
   }
 
+  function resolveCards(index: number, p: AiCardProposal, r: CardProposalResult) {
+    const note = r.status === 'applied'
+      ? `[App] Der Nutzer hat ${r.count} der vorgeschlagenen Kartenänderungen übernommen.`
+      : '[App] Der Nutzer hat den Kartenvorschlag verworfen.'
+    setChat(c => ({
+      history: [...c.history, { role: 'user', content: note }],
+      items: c.items.map((it, i) => (i === index ? { ...it, cardResults: { ...it.cardResults, [p.id]: r } } : it)),
+    }))
+  }
+
   const reset = () => { abort.current?.abort(); setChat(EMPTY); setInput(''); inputRef.current?.focus() }
 
   const limitReached = status ? status.usedUsd >= status.budgetUsd : false
 
   return (
     <>
-      <button className={`ai-launch ${open ? 'is-open' : ''}`} onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="ai-panel">
-        <Sparkles size={18} strokeWidth={1.9} /><span>{t('Assistent')}</span>
+      <button className={`ai-launch ${open ? 'is-open' : ''} ${studyCard ? 'study-mode' : ''}`} onClick={() => { if (!open && studyCard) setTab('tutor'); setOpen(o => !o) }} aria-expanded={open} aria-controls="ai-panel">
+        <Sparkles size={18} strokeWidth={1.9} /><span>{studyCard ? t('Frag zur Karte') : t('Assistent')}</span>
       </button>
 
-      <aside id="ai-panel" className={`ai-panel ${open ? 'open' : ''}`} aria-label={t('Assistent')}>
+      <aside id="ai-panel" className={`ai-panel ${open ? 'open' : ''} ${showTutor ? 'tutor-mode' : ''}`} aria-label={t('Assistent')}>
         <header className="ai-head">
-          <span className="ai-title"><Sparkles size={17} strokeWidth={1.9} />{t('Assistent')}</span>
+          {studyCard ? (
+            <span className="ai-tabs" role="tablist">
+              <button role="tab" aria-selected={tab === 'tutor'} className={tab === 'tutor' ? 'on' : ''} onClick={() => setTab('tutor')}>{t('Zu dieser Karte')}</button>
+              <button role="tab" aria-selected={tab === 'assistant'} className={tab === 'assistant' ? 'on' : ''} onClick={() => setTab('assistant')}>{t('Assistent')}</button>
+            </span>
+          ) : (
+            <span className="ai-title"><Sparkles size={17} strokeWidth={1.9} />{t('Assistent')}</span>
+          )}
           <span className="ai-head-actions">
-            {chat.items.length > 0 && (
+            {!showTutor && chat.items.length > 0 && (
               <button className="icon-btn" onClick={reset} title={t('Neuer Chat')} aria-label={t('Neuer Chat')}><Plus size={18} /></button>
             )}
             <button className="icon-btn" onClick={() => setOpen(false)} aria-label={t('Schließen')}><X size={18} /></button>
@@ -204,12 +251,19 @@ export function Assistant() {
           </div>
         ) : (
           <>
+            {/* Bleibt beim Tab-Wechsel gemountet, damit das Gespräch zur Karte erhalten bleibt */}
+            {studyCard && (
+              <div className="tutor-pane" hidden={!showTutor}>
+                <CardTutor card={studyCard} status={status} visible={open && showTutor} limitReached={limitReached} />
+              </div>
+            )}
+            {!showTutor && (<>
             <div className="ai-list" ref={listRef} aria-live="polite">
               {chat.items.length === 0 && (
                 <div className="ai-intro">
                   <p>{t('Frag mich nach deinen Notizen, Tasks, Projekten und Zielen – oder lass dir Tasks für ein Vorhaben vorschlagen. Gespeichert wird erst, wenn du sie übernimmst.')}</p>
                   <div className="ai-suggestions">
-                    {SUGGESTIONS.map(s => <button key={s} className="ai-suggestion" onClick={() => send(t(s))}>{t(s)}</button>)}
+                    {(studyCard ? STUDY_SUGGESTIONS : SUGGESTIONS).map(s => <button key={s} className="ai-suggestion" onClick={() => send(t(s))}>{t(s)}</button>)}
                   </div>
                   <div><CourseImportButton className="ai-suggestion ai-import" /></div>
                   <p className="small">{t('Gib mir einen Link zu einer Kursseite – ich lese sie und schlage Tasks vor.')}</p>
@@ -230,6 +284,9 @@ export function Assistant() {
                   {it.proposals?.map(p => (
                     <ProposalCard key={p.id} proposal={p} result={it.results?.[p.id]} disabled={busy} onResolve={r => resolve(i, p, r)} />
                   ))}
+                  {it.cardProposals?.map(p => (
+                    <CardProposalCard key={p.id} proposal={p} result={it.cardResults?.[p.id]} disabled={busy} onResolve={r => resolveCards(i, p, r)} />
+                  ))}
                   {it.error && <div className="ai-error" role="alert">{it.error}</div>}
                 </div>
               ))}
@@ -246,6 +303,7 @@ export function Assistant() {
                 <button type="submit" className="ai-send" disabled={!input.trim() || limitReached} aria-label={t('Senden')}><ArrowUp size={18} strokeWidth={2.2} /></button>
               )}
             </form>
+            </>)}
           </>
         )}
       </aside>

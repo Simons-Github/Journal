@@ -18,9 +18,11 @@ interface Note {
 }
 interface Book { id: string; title: string; author: string; status: string; notes: string }
 interface FogPage { id: string; title: string; content: string; updatedAt: string }
+interface Deck { id: string; name: string }
+interface Card { id: string; deckId: string; front: string; back: string; choices?: { text: string; correct: boolean }[]; flagged?: boolean }
 export interface Workspace {
   tasks: Task[]; projects: Project[]; goals: Goal[]; notes: Note[]; books: Book[]; fog: FogPage[]
-  areas: Named[]; resources: Named[]
+  areas: Named[]; resources: Named[]; decks: Deck[]; cards: Card[]
 }
 
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') as T[] : [])
@@ -31,6 +33,7 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
   return {
     tasks: list(d.tasks), projects: list(d.projects), goals: list(d.goals), notes: list(d.notes),
     books: list(d.books), fog: list(d.fog), areas: list(d.areas), resources: list(d.resources),
+    decks: list(d.decks), cards: list(d.cards),
   }
 }
 
