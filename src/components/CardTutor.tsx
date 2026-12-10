@@ -1,5 +1,5 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Layers, LoaderCircle, Mic, Square, Volume2, VolumeX } from 'lucide-react'
+import { ArrowUp, Layers, LoaderCircle, Mic, Square, Volume2 } from 'lucide-react'
 import { AiMessage, AiStatus, AiStudyCard, ApiError, api } from '../api'
 import { getLang, t, useLang } from '../i18n'
 import { today } from '../utils'
@@ -7,17 +7,19 @@ import { VoiceNote, useRecorder } from './useRecorder'
 import { useDictation } from './useDictation'
 import { appendDictation } from '../dictation'
 import { Link } from 'react-router'
-import { canSpeak, hush, loadVoices, speak, unlockSpeech, useNaturalPaused } from './speech'
+import { canSpeak, hush, loadVoices, speak, unlockSpeech, useNaturalPaused, useSpeaking } from './speech'
 
-interface Item { role: 'user' | 'assistant'; text: string; error?: string }
+/** `spoken`: die Frage kam per Mikrofon – dann wird die Antwort gleich vorgelesen („Sprache rein, Sprache raus“) */
+interface Item { id: string; role: 'user' | 'assistant'; text: string; error?: string; spoken?: boolean }
 
-const SPEAK_KEY = '12wm-tutor-speak'
-const loadSpeak = () => { try { return localStorage.getItem(SPEAK_KEY) !== 'off' } catch { return true } }
+let nextId = 0
+const newId = () => `t${++nextId}`
 
 const SILENT: VoiceNote = { busy: false, error: '' }
 
 /**
- * Tutor zur Karte, die gerade gelernt wird: Sprechen (oder tippen), Antwort lesen und vorlesen lassen.
+ * Tutor zur Karte, die gerade gelernt wird: Sprechen (oder tippen), Antwort lesen und auf Knopfdruck anhören.
+ * Wer selbst spricht, bekommt die Antwort automatisch vorgelesen.
  * Vor dem Aufdecken gibt er nur Tipps. Der Verlauf gilt nur für diese Karte und wird nicht gespeichert.
  */
 export function CardTutor({ card, status, visible, limitReached }: { card: AiStudyCard; status: AiStatus | null; visible: boolean; limitReached: boolean }) {
@@ -27,36 +29,39 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<VoiceNote>(SILENT)
-  const [voiceOn, setVoiceOn] = useState(loadSpeak)
   const abort = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const latest = useRef({ card, history, busy, voiceOn })
-  latest.current = { card, history, busy, voiceOn }
+  /** Text im Eingabefeld stammt (teilweise) aus dem Diktat des Browsers */
+  const dictated = useRef(false)
+  const latest = useRef({ card, history, busy })
+  latest.current = { card, history, busy }
   const quotaHit = useNaturalPaused()
+  const speaking = useSpeaking()
+  const voice = canSpeak()
   const natural = !!status?.speech
   useEffect(loadVoices, [])
 
   // Neue Karte: neues Gespräch
   useEffect(() => {
     abort.current?.abort(); hush()
-    setItems([]); setHistory([]); setInput(''); setNote(SILENT); setBusy(false)
+    setItems([]); setHistory([]); setInput(''); setNote(SILENT); setBusy(false); dictated.current = false
   }, [card.id])
   useEffect(() => { if (!visible) hush() }, [visible])
   useEffect(() => () => { abort.current?.abort(); hush() }, [])
-  useEffect(() => { try { localStorage.setItem(SPEAK_KEY, voiceOn ? 'on' : 'off') } catch { /* ignorieren */ } }, [voiceOn])
   useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight }, [items])
 
   const patchLast = (fn: (it: Item) => Item) => setItems(xs => xs.map((it, i) => (i === xs.length - 1 ? fn(it) : it)))
 
-  async function send(raw: string) {
+  async function send(raw: string, spoken = false) {
     const text = raw.trim()
     const { card: c, history: h, busy: b } = latest.current
     if (!text || b || limitReached) return
-    if (latest.current.voiceOn) unlockSpeech()
     hush()
     setInput('')
+    dictated.current = false
     setBusy(true)
-    setItems(xs => [...xs, { role: 'user', text }, { role: 'assistant', text: '' }])
+    const answerId = newId()
+    setItems(xs => [...xs, { id: newId(), role: 'user', text, spoken }, { id: answerId, role: 'assistant', text: '' }])
     const ctrl = new AbortController()
     abort.current = ctrl
     let reply = ''
@@ -67,7 +72,7 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
         else if (e.t === 'done') {
           setHistory([...h, ...e.messages])
           if (!reply.trim()) patchLast(it => ({ ...it, error: t('Keine Antwort erhalten – bitte noch einmal versuchen.') }))
-          else if (latest.current.voiceOn) void speak(reply, natural)
+          else if (spoken && voice) void speak(reply, natural, answerId)
         }
         else if (e.t === 'error') patchLast(it => ({ ...it, error: t(e.error) }))
       }, ctrl.signal)
@@ -81,27 +86,37 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
   // Sprache: über Groq abschreiben und direkt senden; ohne Groq das Diktat des Browsers ins Eingabefeld
   const recorder = useRecorder({
     context: card.front.replace(/```[\s\S]*?```/g, '').trim().slice(0, 500),
-    onText: text => { if (text.trim()) void send(text) },
+    onText: text => { if (text.trim()) void send(text, true) },
     onNote: setNote,
     onQuota: () => {},
   })
-  const dictation = useDictation(text => setInput(a => appendDictation(a, text, getLang())))
+  const dictation = useDictation(text => { dictated.current = true; setInput(a => appendDictation(a, text, getLang())) })
   const remote = !!status?.transcribe && recorder.supported
   const micSupported = remote || dictation.supported
   const listening = remote ? recorder.listening : dictation.listening
   const transcribing = remote && note.busy
   const micError = remote ? note.error : dictation.error
   const toggleMic = () => {
-    // Die Antwort kommt erst nach der Aufnahme: hier, beim Tippen, die Sprachausgabe freischalten
-    if (voiceOn) unlockSpeech()
+    // Die Antwort wird nach der Aufnahme vorgelesen: hier, beim Tippen, die Wiedergabe freischalten (iOS)
+    unlockSpeech()
     hush()
     if (remote) void recorder.toggle()
     else dictation.toggle()
   }
 
-  const submit = (e: FormEvent) => { e.preventDefault(); void send(input) }
+  const sendInput = () => {
+    const spoken = dictated.current
+    if (spoken) unlockSpeech()
+    void send(input, spoken)
+  }
+  const submit = (e: FormEvent) => { e.preventDefault(); sendInput() }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(input) }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendInput() }
+  }
+  const listen = (it: Item) => {
+    if (speaking?.id === it.id) return hush()
+    unlockSpeech()
+    void speak(it.text, natural, it.id)
   }
 
   const quick = card.revealed
@@ -120,17 +135,23 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
               ? t('Frag nach, was an der Antwort unklar ist – ich erkläre es dir.')
               : t('Du kommst nicht drauf? Ich gebe dir Tipps, ohne die Antwort zu verraten.')}</p>
             {status?.provider === 'groq' && <p className="muted small">{t('Hier antwortet ein offenes Modell über Groq. Die Karte und deine Fragen gehen an Groq.')}</p>}
-            {natural && voiceOn && !quotaHit && <p className="muted small">{t(status?.speechProvider === 'gemini' ? 'Vorgelesen wird mit einer natürlichen Stimme von Google Gemini; die Antworten gehen dafür an Google (mit Gratis-Key darf Google sie zur Verbesserung nutzen).' : 'Vorgelesen wird mit einer natürlichen Stimme von Google; die Antworten gehen dafür an Google.')}{status?.speechProvider === 'gemini' && <> <Link className="link" to="/einstellungen#ki">{t('Schneller vorlesen: Google-Cloud-Key hinterlegen')}</Link></>}</p>}
-            {natural && voiceOn && quotaHit && <p className="muted small">{t('Das Kontingent für die natürliche Stimme ist gerade aufgebraucht – vorgelesen wird vorerst mit der Stimme des Geräts.')}</p>}
-            {status && !natural && voiceOn && <p className="small"><Link className="link" to="/einstellungen#ki">{t('Natürlichere Stimme: Google-Cloud-Key hinterlegen')}</Link></p>}
+            {natural && voice && !quotaHit && <p className="muted small">{t(status?.speechProvider === 'gemini' ? 'Vorgelesen wird mit einer natürlichen Stimme von Google Gemini; die Antworten gehen dafür an Google (mit Gratis-Key darf Google sie zur Verbesserung nutzen).' : 'Vorgelesen wird mit einer natürlichen Stimme von Google; die Antworten gehen dafür an Google.')}{status?.speechProvider === 'gemini' && <> <Link className="link" to="/einstellungen#ki">{t('Schneller vorlesen: Google-Cloud-Key hinterlegen')}</Link></>}</p>}
+            {natural && voice && quotaHit && <p className="muted small">{t('Das Kontingent für die natürliche Stimme ist gerade aufgebraucht – vorgelesen wird vorerst mit der Stimme des Geräts.')}</p>}
+            {status && !natural && voice && <p className="small"><Link className="link" to="/einstellungen#ki">{t('Natürlichere Stimme: Google-Cloud-Key hinterlegen')}</Link></p>}
           </div>
         )}
         {items.map((it, i) => (
-          <div key={i} className={`ai-msg ${it.role}`}>
-            {it.text && <div className="ai-bubble">{it.text.trim()}</div>}
-            {it.role === 'assistant' && it.text && !busy && voiceOn && i === items.length - 1 && (
-              <button className="ai-link tutor-replay" onClick={() => { unlockSpeech(); void speak(it.text, natural) }}>{t('Nochmal vorlesen')}</button>
-            )}
+          <div key={it.id} className={`ai-msg ${it.role}`}>
+            {it.text && <div className="ai-bubble">{it.spoken && <Mic size={12} className="tutor-spoken" aria-label={t('Gesprochen')} />}{it.text.trim()}</div>}
+            {it.role === 'assistant' && it.text && voice && !(busy && i === items.length - 1) && (() => {
+              const phase = speaking?.id === it.id ? speaking.phase : null
+              return (
+                <button type="button" className={`tutor-listen ${phase ? 'on' : ''}`} onClick={() => listen(it)} aria-pressed={!!phase}>
+                  {phase === 'loading' ? <LoaderCircle size={13} className="spin" /> : phase === 'playing' ? <span className="tutor-bars" aria-hidden="true"><i /><i /><i /></span> : <Volume2 size={14} />}
+                  <span>{phase ? t('Stopp') : t('Anhören')}</span>
+                </button>
+              )
+            })()}
             {it.error && <div className="ai-error" role="alert">{it.error}</div>}
           </div>
         ))}
@@ -155,12 +176,6 @@ export function CardTutor({ card, status, visible, limitReached }: { card: AiStu
         {micError && <p className="small overdue tutor-note" role="alert">{t(micError)}</p>}
         {dictation.interim && !remote && <p className="dictation-interim tutor-note">{dictation.interim}</p>}
         <form className="ai-input tutor-input" onSubmit={submit}>
-          {canSpeak() && (
-            <button type="button" className={`tutor-speak ${voiceOn ? 'on' : ''}`} onClick={() => { if (voiceOn) hush(); setVoiceOn(v => !v) }}
-              aria-pressed={voiceOn} aria-label={voiceOn ? t('Vorlesen aus') : t('Vorlesen an')} title={voiceOn ? t('Vorlesen aus') : t('Vorlesen an')}>
-              {voiceOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
-            </button>
-          )}
           <textarea rows={1} value={input} onChange={e => setInput(e.target.value)} onKeyDown={onKey} maxLength={4000} disabled={limitReached}
             placeholder={limitReached ? t('Tageslimit erreicht – morgen geht es weiter') : t('Frage zur Karte …')} />
           {busy ? (

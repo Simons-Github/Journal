@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from '../api'
-import { bestVoice, naturalPaused, speak } from './speech'
+import { bestVoice, hush, naturalPaused, speak, speakingNow } from './speech'
 
 const v = (name: string, lang: string, localService = true) => ({ name, lang, localService })
 
@@ -16,6 +16,26 @@ describe('Stimmauswahl', () => {
     expect(bestVoice([v('Eddy (Deutsch (Deutschland))', 'de-DE'), v('Anna', 'de-DE')], 'de-DE')?.name).toBe('Anna')
     expect(bestVoice([v('Samantha', 'en-US')], 'de-DE')).toBeNull()
     expect(bestVoice([v('Zarvox', 'en-US'), v('Daniel', 'en_GB')], 'en-GB')?.name).toBe('Daniel')
+  })
+})
+
+describe('Anhören-Knopf', () => {
+  it('zeigt „lädt“ für genau die Antwort, die vorgelesen wird, und Stopp setzt zurück', async () => {
+    let finish: (b: Blob) => void = () => {}
+    const call = vi.spyOn(api, 'aiSpeak').mockImplementation(() => new Promise<Blob>(r => { finish = r }))
+    const done = speak('Eine Antwort', true, 'a1')
+    expect(speakingNow()).toEqual({ id: 'a1', phase: 'loading' })
+    hush()
+    expect(speakingNow()).toBeNull()
+    finish(new Blob(['x']))
+    await done
+    expect(speakingNow()).toBeNull()
+    call.mockRestore()
+  })
+
+  it('ohne Stimme im Gerät bleibt der Knopf nicht hängen', async () => {
+    await speak('Hallo', false, 'a2')
+    expect(speakingNow()).toBeNull()
   })
 })
 

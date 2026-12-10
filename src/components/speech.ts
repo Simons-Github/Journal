@@ -3,7 +3,7 @@ import { ApiError, api } from '../api'
 import { locale } from '../i18n'
 
 /**
- * Vorlesen für den Tutor. Mit Google-Cloud- oder Gemini-Key spricht eine natürliche Stimme (Server, /ai/speak),
+ * Vorlesen für den Tutor (auf Knopfdruck, nach einer Spracheingabe automatisch). Mit Google-Cloud- oder Gemini-Key spricht eine natürliche Stimme (Server, /ai/speak),
  * sonst die beste Stimme, die der Browser bzw. das System anbietet.
  */
 
@@ -37,8 +37,19 @@ export function bestVoice<V extends Pick<SpeechSynthesisVoice, 'name' | 'lang' |
   return Number.isFinite(top) ? best : null
 }
 
-function speakBrowser(text: string) {
-  if (!canSynth() || !text.trim()) return
+// ---------- Was gerade vorgelesen wird (für den Knopf „Anhören“/„Stopp“) ----------
+export type Speaking = { id: string; phase: 'loading' | 'playing' } | null
+let now: Speaking = null
+const nowListeners = new Set<() => void>()
+const setNow = (n: Speaking) => { now = n; nowListeners.forEach(l => l()) }
+export const speakingNow = () => now
+export function useSpeaking(): Speaking {
+  return useSyncExternalStore(l => { nowListeners.add(l); return () => { nowListeners.delete(l) } }, speakingNow)
+}
+const doneWith = (id: string) => { if (now?.id === id) setNow(null) }
+
+function speakBrowser(text: string, id: string) {
+  if (!canSynth() || !text.trim()) return doneWith(id)
   const synth = window.speechSynthesis
   synth.cancel()
   if (!voices.length) voices = synth.getVoices()
@@ -48,6 +59,8 @@ function speakBrowser(text: string) {
   u.voice = bestVoice(voices, lang)
   // Etwas ruhiger als der Standard wirkt weniger mechanisch
   u.rate = 0.96
+  u.onend = u.onerror = () => doneWith(id)
+  setNow({ id, phase: 'playing' })
   synth.speak(u)
 }
 
@@ -68,7 +81,7 @@ export function useNaturalPaused(): boolean {
 
 let player: HTMLAudioElement | null = null
 let pending: AbortController | null = null
-/** Schon erzeugte Aufnahmen: „Nochmal vorlesen“ kostet nichts */
+/** Schon erzeugte Aufnahmen: erneutes Anhören kostet nichts */
 const cache = new Map<string, string>()
 
 /** Eine kurze stille WAV-Datei, um die Wiedergabe auf iOS im Tipp freizuschalten */
@@ -101,18 +114,20 @@ export function hush() {
   pending?.abort(); pending = null
   if (canSynth()) window.speechSynthesis.cancel()
   if (player) player.pause()
+  setNow(null)
 }
 
 const clean = (text: string) => text.replace(/[*_`#>]/g, '').trim()
 
-/** Liest vor: natürlich über den Server, wenn möglich; bei jedem Fehler mit der Stimme des Browsers */
-export async function speak(raw: string, natural: boolean) {
+/** Liest vor: natürlich über den Server, wenn möglich; bei jedem Fehler mit der Stimme des Browsers. `id` kennzeichnet die Antwort für den Knopf */
+export async function speak(raw: string, natural: boolean, id = raw) {
   const text = clean(raw)
   if (!text) return
   hush()
-  if (!natural || naturalPaused()) return speakBrowser(text)
+  if (!natural || naturalPaused()) return speakBrowser(text, id)
   const ctrl = new AbortController()
   pending = ctrl
+  setNow({ id, phase: 'loading' })
   try {
     let url = cache.get(text)
     if (!url) {
@@ -122,10 +137,12 @@ export async function speak(raw: string, natural: boolean) {
     if (ctrl.signal.aborted) return
     player ??= new Audio()
     player.src = url
+    player.onended = () => doneWith(id)
     await player.play()
+    if (!ctrl.signal.aborted) setNow({ id, phase: 'playing' })
   } catch (e) {
     if (e instanceof ApiError && e.status === 429) pauseNatural()
-    if (!ctrl.signal.aborted) speakBrowser(text)
+    if (!ctrl.signal.aborted) speakBrowser(text, id)
   } finally {
     if (pending === ctrl) pending = null
   }
