@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Sparkles, Target, Trash2 } from 'lucide-react'
-import { Card, Choice, Deck, Resource, quizSubjects, studyArea, subjectLink, useStore } from '../store'
-import { GRADES, Grade, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
+import { Archive, ArchiveRestore, ArrowLeft, Bookmark, Check, FolderKanban, Pencil, Play, Sparkles, Target, Trash2 } from 'lucide-react'
+import { Card, Choice, Deck, Resource, activeCards, isDeckArchived, isSubjectArchived, quizSubjects, studyArea, subjectLink, useStore } from '../store'
+import { GRADES, Grade, LEARN_AHEAD, dueQueue, intervalLabel, isDue, isNew, newSchedule, review } from '../srs'
 import { dueLabel, fmtDate, today, uid } from '../utils'
 import { AutoText, BackLink, Empty, PageHeader, Section, Segmented } from '../components/ui'
 import { CardText } from '../components/CardText'
@@ -16,6 +16,9 @@ import { useEditor } from '../components/Editor'
 import { useHoldDrag } from '../components/useHoldDrag'
 import { openAssistant, setStudyCard } from '../components/studyCard'
 import { t as tr } from '../i18n'
+
+/** Ziehziel fürs Archivieren; keine Fach-ID kann so heißen */
+const ARCHIVE = '__archive'
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Nochmal', hard: 'Schwer', good: 'Gut', easy: 'Leicht' }
 
@@ -34,21 +37,32 @@ export default function Quiz() {
   const ed = useEditor()
   const t = today()
 
-  const decks = db.decks.map(d => {
-    const cards = db.cards.filter(c => c.deckId === d.id)
-    return { deck: d, total: cards.length, due: dueQueue(cards, t).length }
+  const [showArchive, setShowArchive] = useState(false)
+  const active = useMemo(() => activeCards(db), [db.cards, db.decks, db.resources])
+  const summary = (d: Deck) => ({
+    deck: d,
+    total: db.cards.filter(c => c.deckId === d.id && !c.archived).length,
+    due: dueQueue(active.filter(c => c.deckId === d.id), t).length,
   })
+  const decks = db.decks.filter(d => !isDeckArchived(db, d)).map(summary)
   const subjects = quizSubjects(db)
   /** Stapel, deren Fach es nicht (mehr) gibt, gelten als ohne Fach */
   const loose = decks.filter(d => !subjects.some(r => r.id === d.deck.resourceId))
-  const queue = useMemo(() => studyQueue(db.cards), [db.cards])
+  const queue = useMemo(() => studyQueue(active), [active])
   // Ziel '' ist „Ohne Fach“
   const { drag, start } = useHoldDrag((id, resourceId) => {
+    if (resourceId === ARCHIVE) return patch('decks', id, { archived: true })
     const from = loose.some(d => d.deck.id === id) ? '' : db.decks.find(d => d.id === id)?.resourceId
     if (from !== resourceId) patch('decks', id, { resourceId: resourceId || undefined })
   })
   const dragged = drag && db.decks.find(d => d.id === drag.id)
-  const flagged = db.cards.filter(c => c.flagged)
+  const flagged = active.filter(c => c.flagged)
+  // Archiv: Fächer samt ihren Stapeln, einzeln archivierte Stapel und einzeln archivierte Karten
+  const oldSubjects = db.resources.filter(r => r.archived)
+  const oldDecks = db.decks.filter(d => d.archived && !isSubjectArchived(db, d.resourceId))
+  const oldCards = db.cards.filter(c => c.archived && db.decks.some(d => d.id === c.deckId && !isDeckArchived(db, d)))
+  const oldCount = oldSubjects.length + oldDecks.length + oldCards.length
+  const deckName = (c: Card) => { const d = db.decks.find(x => x.id === c.deckId); return d && `${d.icon} ${d.name || tr('Unbenannt')}` }
 
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} />
 
@@ -78,7 +92,7 @@ export default function Quiz() {
   const subjectGroup = (r: Resource) => {
     const own = decks.filter(d => d.deck.resourceId === r.id)
     const ids = new Set(own.map(d => d.deck.id))
-    const due = studyQueue(db.cards.filter(c => ids.has(c.deckId)))
+    const due = studyQueue(active.filter(c => ids.has(c.deckId)))
     const link = subjectLink(db, r)
     return (
       <div key={r.id} className={`subject-group drop-zone ${drag?.over === r.id ? 'over' : ''}`} data-drop={r.id}>
@@ -92,6 +106,7 @@ export default function Quiz() {
           <div className="subject-actions">
             {due.length > 0 && <button className="chip" onClick={() => setStudy(due.map(c => c.id))}><Play size={13} />{tr('Lernen')} ({due.length})</button>}
             <button className="chip" onClick={() => createDeck(r.id)}>+ {tr('Neuer Stapel')}</button>
+            <button className="icon-btn" aria-label={tr('Fach archivieren')} title={tr('Fach archivieren')} onClick={() => patch('resources', r.id, { archived: true })}><Archive size={15} /></button>
             <button className="icon-btn" aria-label={tr('Fach bearbeiten')} title={tr('Fach bearbeiten')} onClick={() => ed.open('resource', r.id)}><Pencil size={15} /></button>
           </div>
         </div>
@@ -119,17 +134,44 @@ export default function Quiz() {
           {gallery(loose, true)}
         </div>
         {subjects.length > 0 && db.decks.length > 0 && <p className="hint">{tr('Stapel in ein Fach ziehen. Auf dem Handy dafür kurz gedrückt halten.')}</p>}
+        {drag && <div className={`drop-zone archive-drop ${drag.over === ARCHIVE ? 'over' : ''}`} data-drop={ARCHIVE}><Archive size={16} />{tr('Hierher ziehen zum Archivieren')}</div>}
         {drag && dragged && <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>{dragged.icon} {dragged.name || tr('Unbenannt')}</div>}
       </Section>
 
       {flagged.length > 0 && (
         <Section title="Zum Bearbeiten gemerkt">
           <div className="card-rows">
-            {flagged.map(c => {
-              const deck = db.decks.find(d => d.id === c.deckId)
-              return <CardRow key={c.id} card={c} context={deck && `${deck.icon} ${deck.name || tr('Unbenannt')}`} />
-            })}
+            {flagged.map(c => <CardRow key={c.id} card={c} context={deckName(c)} />)}
           </div>
+        </Section>
+      )}
+
+      {oldCount > 0 && (
+        <Section title="Archiv" actions={<button className="chip" aria-expanded={showArchive} onClick={() => setShowArchive(s => !s)}>{showArchive ? tr('Ausblenden') : `${tr('Anzeigen')} (${oldCount})`}</button>}>
+          {!showArchive ? <p className="hint">{tr('Archiviertes wird nicht mehr abgefragt. Der Lernstand bleibt erhalten.')}</p> : <>
+            {(oldSubjects.length > 0 || oldDecks.length > 0) && (
+              <div className="list">
+                {oldSubjects.map(r => (
+                  <div key={r.id} className="archive-item">
+                    <div className="archive-row">
+                      <button className="list-row" onClick={() => ed.open('resource', r.id)}><span>{r.icon} {r.name || tr('Unbenannt')}</span><span className="small muted">{tr('Fach')}</span></button>
+                      <button className="chip" onClick={() => patch('resources', r.id, { archived: false })}><ArchiveRestore size={13} />{tr('Wiederherstellen')}</button>
+                    </div>
+                    {db.decks.filter(d => d.resourceId === r.id).map(d => (
+                      <Link key={d.id} className="list-row archive-child" to={`/quiz/${d.id}`}><span>{d.icon} {d.name || tr('Unbenannt')}</span></Link>
+                    ))}
+                  </div>
+                ))}
+                {oldDecks.map(d => (
+                  <div key={d.id} className="archive-row">
+                    <Link className="list-row" to={`/quiz/${d.id}`}><span>{d.icon} {d.name || tr('Unbenannt')}</span><span className="small muted">{tr('{n} Karten', { n: summary(d).total })}</span></Link>
+                    <button className="chip" onClick={() => patch('decks', d.id, { archived: false })}><ArchiveRestore size={13} />{tr('Wiederherstellen')}</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {oldCards.length > 0 && <div className="card-rows">{oldCards.map(c => <CardRow key={c.id} card={c} context={deckName(c)} />)}</div>}
+          </>}
         </Section>
       )}
     </>
@@ -155,7 +197,11 @@ export function DeckPage() {
   if (!deck) return <><PageHeader title="" /><Empty>Diesen Stapel gibt es nicht.</Empty><Link className="link" to="/quiz">{tr('Zurück zum Quiz')}</Link></>
   if (study) return <StudySession ids={study} onClose={() => setStudy(null)} onDone={() => { setStudy(null); nav('/quiz') }} />
 
-  const queue = studyQueue(cards)
+  const subjectArchived = isSubjectArchived(db, deck.resourceId)
+  const archived = isDeckArchived(db, deck)
+  const current = cards.filter(c => !c.archived)
+  const old = cards.filter(c => c.archived)
+  const queue = archived ? [] : studyQueue(current)
   const draft = { front: front.trim(), back: back.trim(), choices: choices ? cleanChoices(choices) : undefined }
   // Eine einzige ausgefüllte Zeile darf nicht als normale Karte durchrutschen
   const canAdd = isComplete(draft) && (!choices || draft.choices!.length >= MIN_CHOICES)
@@ -180,7 +226,7 @@ export function DeckPage() {
     update(d => { d.decks = d.decks.filter(x => x.id !== deck.id); d.cards = d.cards.filter(c => c.deckId !== deck.id) })
     nav('/quiz')
   }
-  const subjects = db.resources
+  const subjects = db.resources.filter(r => !r.archived || r.id === deck.resourceId)
 
   return (
     <>
@@ -193,17 +239,27 @@ export function DeckPage() {
             <option value="">{tr('Ohne Fach')}</option>
             {subjects.map(r => <option key={r.id} value={r.id}>{r.icon} {r.name}</option>)}
           </select>
+          <button className="btn" onClick={() => patch('decks', deck.id, { archived: !deck.archived })}>
+            {deck.archived ? <><ArchiveRestore size={15} />{tr('Wiederherstellen')}</> : <><Archive size={15} />{tr('Stapel archivieren')}</>}
+          </button>
           <button className="btn danger" onClick={removeDeck}><Trash2 size={15} />{tr('Stapel löschen')}</button>
         </div>
       </header>
 
-      <Section title="Lernen" actions={queue.length > 0 && (
+      {archived && (
+        <p className="hint" role="status">
+          {subjectArchived ? tr('Das Fach dieses Stapels ist archiviert, deshalb wird er nicht abgefragt.') : tr('Dieser Stapel ist archiviert und wird nicht abgefragt.')}
+          {subjectArchived && <> <button className="link" onClick={() => patch('resources', deck.resourceId!, { archived: false })}>{tr('Fach wiederherstellen')}</button></>}
+        </p>
+      )}
+
+      {!archived && <Section title="Lernen" actions={queue.length > 0 && (
         <button className="btn primary" onClick={() => setStudy(queue.map(c => c.id))}><Play size={15} />{tr('Lernen')} ({queue.length})</button>
       )}>
         {queue.length > 0
           ? <p className="quiz-today"><strong>{queue.length}</strong> {queue.length === 1 ? tr('Karte ist heute dran.') : tr('Karten sind heute dran.')}</p>
           : <Empty>{cards.length ? 'Heute ist nichts fällig.' : 'Noch keine Karten. Füge unten die erste hinzu.'}</Empty>}
-      </Section>
+      </Section>}
 
       <Section title="Neue Karte" actions={<button className="chip" onClick={() => setBulk(b => !b)}>{bulk ? tr('Einzeln') : tr('Mehrere einfügen')}</button>}>
         {bulk ? (
@@ -236,12 +292,20 @@ export function DeckPage() {
       </Section>
 
       <Section title="Karten">
-        {cards.length ? (
+        {current.length ? (
           <div className="card-rows">
-            {cards.map(c => <CardRow key={c.id} card={c} />)}
+            {current.map(c => <CardRow key={c.id} card={c} />)}
           </div>
         ) : <Empty>Keine Karten</Empty>}
       </Section>
+
+      {old.length > 0 && (
+        <Section title="Archivierte Karten">
+          <div className="card-rows">
+            {old.map(c => <CardRow key={c.id} card={c} />)}
+          </div>
+        </Section>
+      )}
     </>
   )
 }
@@ -254,6 +318,16 @@ function FlagButton({ card }: { card: Card }) {
     <button className={`icon-btn flag-btn ${card.flagged ? 'on' : ''}`} aria-label={label} title={label} aria-pressed={!!card.flagged}
       onClick={e => { if (e.detail) e.currentTarget.blur(); patch('cards', card.id, { flagged: !card.flagged }) }}>
       <Bookmark size={15} fill={card.flagged ? 'currentColor' : 'none'} />
+    </button>
+  )
+}
+
+function ArchiveButton({ card }: { card: Card }) {
+  const { patch } = useStore()
+  const label = card.archived ? tr('Karte wiederherstellen') : tr('Karte archivieren')
+  return (
+    <button className="icon-btn" aria-label={label} title={label} onClick={() => patch('cards', card.id, { archived: !card.archived })}>
+      {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
     </button>
   )
 }
@@ -280,8 +354,10 @@ function CardRow({ card: c, context }: { card: Card; context?: string }) {
         </div>
       )}
       <div className="card-row-meta">
-        <span className={`small ${isDue(c) ? 'quiz-due' : 'muted'}`}>{isNew(c) ? tr('Neu') : dueLabel(c.due)}</span>
+        {c.archived ? <span className="small muted">{tr('Archiviert')}</span>
+          : <span className={`small ${isDue(c) ? 'quiz-due' : 'muted'}`}>{isNew(c) ? tr('Neu') : dueLabel(c.due)}</span>}
         <FlagButton card={c} />
+        <ArchiveButton card={c} />
         <button className="icon-btn" aria-label={editing ? tr('Fertig') : tr('Karte bearbeiten')} onClick={() => {
           // Beim Fertigstellen leere Antwortzeilen entfernen, solange genug übrig bleiben
           if (editing && isChoice(c) && cleanChoices(c.choices).length >= MIN_CHOICES) patch('cards', c.id, { choices: cleanChoices(c.choices) })
@@ -322,9 +398,10 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
   round.current = shown
   const forThisCard = <A,>(fn: (a: A) => void) => (a: A) => { if (round.current === shown) fn(a) }
   const total = ids.length
-  // Gelöschte Karten (z. B. über einen Vorschlag des Assistenten) fallen aus der Warteschlange,
+  // Gelöschte oder archivierte Karten (z. B. über einen Vorschlag des Assistenten) fallen aus der Warteschlange,
   // statt die Sitzung vorzeitig zu beenden
-  const live = useMemo(() => queue.filter(id => db.cards.some(c => c.id === id)), [queue, db.cards])
+  const active = useMemo(() => activeCards(db), [db.cards, db.decks, db.resources])
+  const live = useMemo(() => queue.filter(id => active.some(c => c.id === id)), [queue, active])
   useEffect(() => {
     if (live.length === queue.length) return
     if (live[0] !== queue[0]) { setRevealed(false); setAnswer(''); setSelected(new Set()); setNote(SILENT); setDraft(null); setShown(new Date()) }
@@ -350,12 +427,14 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
 
   const grade = (g: Grade) => {
     if (!card) return
-    const { patch: next, learning, minutes } = review(card, g, shown)
+    const { patch: next, minutes } = review(card, g, shown)
     patch('cards', card.id, next)
-    // Karten in den Lernschritten kommen nach ein paar anderen wieder; alles andere ist für heute erledigt
+    // Kurze Lernschritte (bis LEARN_AHEAD Min.) kommen nach ein paar anderen Karten wieder; längere (z. B. „Schwer“
+    // → 12 Std.) erst, wenn ihr Zeitpunkt erreicht ist, also in einer späteren Sitzung
+    const again = minutes <= LEARN_AHEAD
     const gap = minutes <= 2 ? 3 : 6
-    setQueue(q => learning ? [...q.slice(1, 1 + gap), card.id, ...q.slice(1 + gap)] : q.slice(1))
-    setStats(s => ({ done: s.done + (learning ? 0 : 1), again: s.again + (g === 'again' ? 1 : 0) }))
+    setQueue(q => again ? [...q.slice(1, 1 + gap), card.id, ...q.slice(1 + gap)] : q.slice(1))
+    setStats(s => ({ done: s.done + (again ? 0 : 1), again: s.again + (g === 'again' ? 1 : 0) }))
     setRevealed(false); setAnswer(''); setSelected(new Set()); setNote(SILENT); setShown(new Date())
   }
 
@@ -401,14 +480,14 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
   }, [onClose])
 
   if (!card) {
-    const next = db.cards.filter(c => !isDue(c)).map(c => c.due).sort()[0]
+    const next = active.filter(c => !isDue(c)).map(c => c.due).sort()[0]
     return (
       <div className="study study-done">
         <span className="done-mark" aria-hidden><Check size={34} strokeWidth={2.4} /></span>
         <h1 className="page-title">{tr('Geschafft')}</h1>
         <p className="lead">{tr('{n} Karten gelernt.', { n: stats.done })}{stats.again > 0 && ' ' + tr('{n} davon brauchten einen zweiten Anlauf.', { n: stats.again })}</p>
         {next && <p className="muted">{tr('Die nächste Karte ist {date} dran.', { date: dueLabel(next) || fmtDate(next) })}</p>}
-        {db.cards.some(c => c.flagged) && <Link className="link" to="/quiz" onClick={onClose}>{tr('Gemerkte Karten bearbeiten')}</Link>}
+        {active.some(c => c.flagged) && <Link className="link" to="/quiz" onClick={onClose}>{tr('Gemerkte Karten bearbeiten')}</Link>}
         <button className="btn primary" onClick={onDone ?? onClose}>{tr('Fertig')}</button>
       </div>
     )
@@ -446,6 +525,7 @@ function StudySession({ ids, onClose, onDone }: { ids: string[]; onClose: () => 
                 <button className="study-ai-btn" onClick={() => openAssistant('tutor')}><Sparkles size={14} strokeWidth={2} /><span>{tr('Tutor')}</span></button>
               )}
               <FlagButton card={card} />
+              <ArchiveButton card={card} />
               <button className="icon-btn" aria-label={tr('Karte bearbeiten')} title={`${tr('Karte bearbeiten')} (E)`} onClick={startEdit}><Pencil size={15} /></button>
             </div>
           </div>

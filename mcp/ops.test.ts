@@ -283,3 +283,18 @@ describe('multiple choice cards', () => {
     expect((plain.data.cards as object[])[0]).not.toHaveProperty('choices')
   })
 })
+
+describe('archive', () => {
+  const data = {
+    resources: [{ id: 'r', name: 'Fach', icon: '' }],
+    decks: [{ id: 'd', name: 'Stapel', icon: '', resourceId: 'r', createdAt: '' }],
+    cards: [{ id: 'c', deckId: 'd', front: 'F', back: 'A', createdAt: '', due: '2020-01-01', interval: 1, reps: 1, lapses: 0 }],
+  }
+
+  it('stops quizzing an archived deck or subject and restores it', () => {
+    const deck = updateDeck(data, { id: 'd', archived: true }).data
+    expect(listDecks(deck)[0]).toMatchObject({ archived: true, due: 0, cards: 1 })
+    expect(listDecks(updateDeck(deck, { id: 'd', archived: false }).data)[0]).toMatchObject({ archived: false, due: 1 })
+    expect(listDecks(updateSubject(data, { id: 'r', archived: true }).data)[0]).toMatchObject({ archived: true, due: 0 })
+  })
+})

@@ -13,7 +13,7 @@ const EVENING_HABITS = ['Meditieren', 'Lesen', 'Meditate', 'Read']
 export const habitRoutine = (h: Habit): Routine => h.routine ?? (EVENING_HABITS.includes(h.name) ? 'abend' : 'morgen')
 export interface Area { id: string; name: string; icon: string; archived?: boolean }
 /** Resource, im Studium und Quiz „Fach“ genannt; höchstens eines von `goalId` und `projectId` ist gesetzt */
-export interface Resource { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string }
+export interface Resource { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string; archived?: boolean }
 export interface Goal { id: string; title: string; areaId?: string; done: boolean; deadline?: string; why: string }
 export interface Project { id: string; name: string; status: ProjectStatus; areaId?: string; goalId?: string; archived?: boolean }
 export interface Task { id: string; title: string; done: boolean; due?: string; priority: Priority; projectId?: string; createdAt: string; doneAt?: string }
@@ -24,7 +24,7 @@ export interface Note {
   nextReview?: string; reviewCount: number; rating: number
 }
 /** Stapel von Karteikarten, optional einem Fach (Resource) zugeordnet */
-export interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
+export interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string; archived?: boolean }
 /** Antwortmöglichkeit einer Multiple-Choice-Karte */
 export interface Choice { text: string; correct: boolean }
 /** Karteikarte mit Planung (Anki-SM-2 wie in RemNote, src/srs.ts): `due` ist ein Datum, `interval` in Tagen */
@@ -33,11 +33,15 @@ export interface Card {
   due: string; interval: number; reps: number; lapses: number
   /** Zustand (0 neu, 1 Lernphase, 2 Wiederholung, 3 nach Vergessen), aktueller Lernschritt, Zeitpunkt der letzten Bewertung und Ease (Faktor, Start 2,3) */
   state?: number; step?: number; lastReview?: string; ease?: number
+  /** Genauer Zeitpunkt (ISO), wenn die Wartezeit unter einem Tag liegt (z. B. „Schwer“ → 12 Std.); sonst null */
+  dueAt?: string | null
   /** Nur noch von der Planung mit FSRS übrig, wird für die Umrechnung gelesen */
   stability?: number; difficulty?: number
   noteId?: string
   /** Zum späteren Bearbeiten gemerkt */
   flagged?: boolean
+  /** Wird nicht mehr gelernt, der Lernstand bleibt; siehe `activeCards` */
+  archived?: boolean
   /** Multiple Choice (src/choice.ts): keine, eine oder mehrere richtig; `back` ist dann eine optionale Erklärung */
   choices?: Choice[]
 }
@@ -300,7 +304,18 @@ export function subjectLink(db: DB, r: Resource): { kind: 'goal' | 'project'; id
 export function quizSubjects(db: DB): Resource[] {
   const area = studyArea(db)
   const used = new Set(db.decks.map(d => d.resourceId))
-  return db.resources.filter(r => r.areaId === area?.id || used.has(r.id) || subjectLink(db, r))
+  return db.resources.filter(r => !r.archived && (r.areaId === area?.id || used.has(r.id) || subjectLink(db, r)))
+}
+
+// ---------- Archiv ----------
+// Die Markierung wird nicht nach unten vererbt: Wer ein Fach oder einen Stapel wiederherstellt, bekommt den alten Zustand zurück.
+export const isSubjectArchived = (db: DB, resourceId?: string) => !!db.resources.find(r => r.id === resourceId)?.archived
+/** Selbst archiviert oder in einem archivierten Fach */
+export const isDeckArchived = (db: DB, d: Deck) => !!d.archived || isSubjectArchived(db, d.resourceId)
+/** Karten, die gelernt werden: weder selbst noch über Stapel oder Fach archiviert */
+export function activeCards(db: DB): Card[] {
+  const off = new Set(db.decks.filter(d => isDeckArchived(db, d)).map(d => d.id))
+  return db.cards.filter(c => !c.archived && !off.has(c.deckId))
 }
 
 /** Löscht ein Fach. Stapel, Karten und Notizen bleiben und sind danach ohne Fach. */

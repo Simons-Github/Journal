@@ -91,7 +91,7 @@ export function runCardTool(ws: Workspace, name: string, raw: unknown): { result
   const deckName = (id: string) => ws.decks.find(d => d.id === id)?.name
   switch (name) {
     case 'list_decks':
-      return { result: json({ decks: ws.decks.map(d => ({ id: d.id, name: d.name, cards: ws.cards.filter(c => c.deckId === d.id).length })) }) }
+      return { result: json({ decks: ws.decks.map(d => ({ id: d.id, name: d.name, cards: ws.cards.filter(c => c.deckId === d.id).length, ...((d.archived || ws.resources.find(r => r.id === d.resourceId)?.archived) && { archived: true }) })) }) }
     case 'list_cards': {
       const i = listCardsInput.parse(raw ?? {})
       const words = i.text ? fold(i.text).split(/\s+/).filter(Boolean) : []
@@ -106,6 +106,7 @@ export function runCardTool(ws: Workspace, name: string, raw: unknown): { result
             id: c.id, deck: deckName(c.deckId), front: clip(c.front, 400), back: clip(c.back, 400),
             ...(c.choices?.length ? { kind: 'multiple_choice', choices: c.choices.map(x => `${x.correct ? '[x]' : '[ ]'} ${clip(x.text, 120)}`) } : {}),
             ...(c.flagged ? { flagged: true } : {}),
+            ...(c.archived ? { archived: true } : {}),
           })),
         }),
       }

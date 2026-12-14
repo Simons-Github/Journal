@@ -15,7 +15,8 @@ import { t as tr } from './i18n'
  * durchlaufen die Wiederholungsschritte, ihr Intervall ist danach ein Zehntel des alten.
  * Alle Zahlen sind die Standardwerte aus RemNotes Einstellungen (Schedulers → Global Default Scheduler) und stehen unten.
  *
- * Schritte unter einem Tag laufen nur in der Sitzung (die Karte bleibt heute fällig), längere setzen das Fälligkeitsdatum.
+ * Schritte unter einem Tag setzen einen genauen Zeitpunkt (`dueAt`), längere nur das Fälligkeitsdatum. In derselben
+ * Sitzung kommt eine Karte nur wieder, wenn sie in höchstens LEARN_AHEAD Minuten dran ist (wie Ankis „Learn ahead limit“).
  */
 export type Grade = 'again' | 'hard' | 'good' | 'easy'
 export const GRADES: Grade[] = ['again', 'hard', 'good', 'easy']
@@ -128,8 +129,8 @@ const LEARNING = 1, REVIEW = 2, RELEARNING = 3
 /** Planungsfelder einer neuen Karte; mcp/ops.ts legt neue Karten mit denselben Werten an */
 export const newSchedule = (date = today()) => ({ due: date, interval: 0, reps: 0, lapses: 0 })
 
-type Sched = Pick<Card, 'due' | 'interval' | 'reps' | 'lapses' | 'stability' | 'difficulty' | 'state' | 'step' | 'lastReview' | 'ease'>
-type Patch = Required<Pick<Card, 'due' | 'interval' | 'reps' | 'lapses' | 'state' | 'step' | 'lastReview' | 'ease'>>
+type Sched = Pick<Card, 'due' | 'dueAt' | 'interval' | 'reps' | 'lapses' | 'stability' | 'difficulty' | 'state' | 'step' | 'lastReview' | 'ease'>
+type Patch = Required<Pick<Card, 'due' | 'dueAt' | 'interval' | 'reps' | 'lapses' | 'state' | 'step' | 'lastReview' | 'ease'>>
 
 const daysBetween = (a: string, b: string) => Math.round((parseDate(a).getTime() - parseDate(b).getTime()) / 86400000)
 
@@ -196,9 +197,11 @@ function advance(c: Sched, g: Grade, now: Date): Outcome {
 export function review(card: Sched, grade: Grade, now = new Date()): { patch: Patch; learning: boolean; minutes: number } {
   const o = advance(card, grade, now)
   const sameDay = o.wait < DAY
+  // Unter einem Tag: genauer Zeitpunkt; das Datum ist dessen Tag (Schwer um 20 Uhr → morgen 8 Uhr)
+  const at = sameDay ? new Date(now.getTime() + Math.round(o.wait) * 60000) : null
   return {
     patch: {
-      due: sameDay ? isoDate(now) : addDays(isoDate(now), Math.round(o.wait / DAY)), interval: o.interval,
+      due: at ? isoDate(at) : addDays(isoDate(now), Math.round(o.wait / DAY)), dueAt: at ? at.toISOString() : null, interval: o.interval,
       reps: card.reps + 1, lapses: card.lapses + (o.lapse ? 1 : 0), state: o.state, step: o.step, lastReview: now.toISOString(), ease: o.ease,
     },
     learning: sameDay,
@@ -208,7 +211,12 @@ export function review(card: Sched, grade: Grade, now = new Date()): { patch: Pa
 
 export const schedule = (card: Sched, grade: Grade, now = new Date()): Patch => review(card, grade, now).patch
 
-export const isDue = (c: Pick<Card, 'due'>, date = today()) => c.due <= date
+/** Minuten, die eine Karte in der laufenden Sitzung vorgezogen werden darf (Ankis Standard) */
+export const LEARN_AHEAD = 20
+
+/** Fällig am Tag `date`; Karten mit genauem Zeitpunkt (Lernschritte unter einem Tag) erst ab diesem Zeitpunkt */
+export const isDue = (c: Pick<Card, 'due' | 'dueAt'>, date = today(), now = new Date()) =>
+  c.due < date || (c.due === date && (!c.dueAt || Date.parse(c.dueAt) <= now.getTime()))
 export const isNew = (c: Pick<Card, 'reps' | 'lapses'>) => c.reps === 0 && c.lapses === 0
 
 /** Beschriftung unter dem Bewertungsknopf, z. B. „10 Min.“ oder „3 Tage“ */
@@ -237,8 +245,8 @@ export function previewPath(grades: Grade[], at = new Date(2026, 0, 1, 12, 0)): 
 }
 
 /** Heute zu lernende Karten: fällige zuerst (älteste zuerst), danach höchstens `newLimit` neue */
-export function dueQueue(cards: Card[], date = today(), newLimit = 20): Card[] {
-  const due = cards.filter(c => !isNew(c) && isDue(c, date)).sort((a, b) => a.due.localeCompare(b.due))
-  const fresh = cards.filter(c => isNew(c) && isDue(c, date)).slice(0, newLimit)
+export function dueQueue(cards: Card[], date = today(), newLimit = 20, now = new Date()): Card[] {
+  const due = cards.filter(c => !isNew(c) && isDue(c, date, now)).sort((a, b) => a.due.localeCompare(b.due) || (a.dueAt ?? '').localeCompare(b.dueAt ?? ''))
+  const fresh = cards.filter(c => isNew(c) && isDue(c, date, now)).slice(0, newLimit)
   return [...due, ...fresh]
 }

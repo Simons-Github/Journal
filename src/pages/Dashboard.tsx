@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, CalendarRange, Moon, NotebookPen, Plus, Sun } from 'lucide-react'
-import { PRIORITIES, useStore } from '../store'
+import { activeCards, isSubjectArchived, PRIORITIES, useStore } from '../store'
 import { REVIEW_STEPS, addDays, diffDays, fmtDate, startOfWeek, today } from '../utils'
 import { useEditor } from '../components/Editor'
 import { HabitChart, HabitChecklist } from '../components/Habits'
@@ -50,8 +50,8 @@ export default function Dashboard() {
     ...db.weeks.map(d => ({ id: d.id, date: d.date, kind: 'week', label: 'Weekly', text: d.wentWell || d.reflection, to: `/woche/${d.id}` })),
   ].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 6)
 
-  const dueCards = dueQueue(db.cards, t).length
-  const dueReviews = db.notes.filter(n => n.nextReview && n.nextReview <= t && !n.archived)
+  const dueCards = dueQueue(activeCards(db), t).length
+  const dueReviews = db.notes.filter(n => n.nextReview && n.nextReview <= t && !n.archived && !isSubjectArchived(db, n.resourceId))
 
   return (
     <>

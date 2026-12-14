@@ -221,6 +221,7 @@ Read every card as if you did not have the material in front of you:
 
 - `list_cards`, name the problems, show before and after and wait for the OK: `update_cards` overwrites the
   text.
+- Decks and cards marked `archived` are retired: don't add cards to them unless asked. To retire a deck or subject, pass `archived: true` to `update_deck` or `update_subject` instead of deleting.
 - `update_cards` keeps the due date and learning state, so change cards instead of recreating them.
 - Splitting: the old card becomes the most important part, the rest is added with `add_cards`.
 - Superfluous cards: name them, wait for the OK, then remove them with `delete_cards`. Their learning

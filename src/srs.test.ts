@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Card } from './store'
-import { DEFAULT_SCHEDULER, GRADES, cleanSettings, dueQueue, intervalLabel, isNew, newSchedule, parseSteps, previewPath, review, schedule, setScheduler } from './srs'
+import { DEFAULT_SCHEDULER, GRADES, cleanSettings, dueQueue, intervalLabel, isDue, isNew, newSchedule, parseSteps, previewPath, review, schedule, setScheduler } from './srs'
 import { addDays, isoDate } from './utils'
 
 const NOW = new Date(2026, 5, 10, 12, 0)
@@ -23,8 +23,9 @@ describe('schedule (RemNote Anki SM-2)', () => {
     const [again, hard, good, easy] = GRADES.map(g => review(card(), g, NOW))
     expect([again.minutes, hard.minutes, good.minutes]).toEqual([1, 720, 1440])
     expect(hard.learning).toBe(true)
-    expect(hard.patch.due).toBe(D)
-    expect(good.patch.due).toBe(addDays(D, 1))
+    // 12 Std. ab 12 Uhr: genau Mitternacht, also morgen, mit genauem Zeitpunkt
+    expect(hard.patch).toMatchObject({ due: addDays(D, 1), dueAt: new Date(NOW.getTime() + 720 * MIN).toISOString() })
+    expect(good.patch).toMatchObject({ due: addDays(D, 1), dueAt: null })
     expect(easy.patch).toMatchObject({ interval: 4, state: 2, due: addDays(D, 4) })
     expect(good.patch).toMatchObject({ reps: 1, lapses: 0, state: 1, step: 0 })
   })
@@ -174,5 +175,42 @@ describe('dueQueue', () => {
       card({ id: 'today', ...learned, due: D }),
     ]
     expect(dueQueue(cards, D, 2).map(c => c.id)).toEqual(['late', 'today', 'new1', 'new2'])
+  })
+})
+
+describe('waits under a day', () => {
+  const card = (): Card => ({ id: 'c', deckId: 'd', front: '', back: '', createdAt: '', ...newSchedule('2026-01-01') })
+  const at = (h: number) => new Date(2026, 0, 1, h, 0)
+  const plus = (d: Date, hours: number) => new Date(d.getTime() + hours * 3600000)
+
+  it('keeps a new card rated "hard" (12 hours) away until its exact time', () => {
+    const now = at(8)
+    const r = review(card(), 'hard', now)
+    expect(r.minutes).toBe(720)
+    const next = { ...card(), ...r.patch }
+    expect(next.due).toBe('2026-01-01')
+    expect(isDue(next, '2026-01-01', plus(now, 11))).toBe(false)
+    expect(isDue(next, '2026-01-01', plus(now, 12))).toBe(true)
+    expect(dueQueue([next], '2026-01-01', 20, plus(now, 1))).toHaveLength(0)
+  })
+
+  it('moves the date to the next day when the wait crosses midnight', () => {
+    const now = at(20)
+    const next = { ...card(), ...review(card(), 'hard', now).patch }
+    expect(next.due).toBe('2026-01-02')
+    expect(next.dueAt).toBe(plus(now, 12).toISOString())
+    expect(isDue(next, '2026-01-02', at(23))).toBe(false)
+    expect(isDue(next, '2026-01-02', plus(now, 12))).toBe(true)
+    // Am Tag danach ist sie sowieso fällig
+    expect(isDue(next, '2026-01-03', at(0))).toBe(true)
+  })
+
+  it('brings a forgotten card back after 1 minute and clears the exact time once the wait is a day or more', () => {
+    const now = at(8)
+    const forgot = { ...card(), ...review(card(), 'again', now).patch }
+    expect(isDue(forgot, '2026-01-01', plus(now, 1 / 60))).toBe(true)
+    const good = review(forgot, 'good', plus(now, 1)).patch
+    expect(good.dueAt).toBeNull()
+    expect(good.due).toBe('2026-01-02')
   })
 })
