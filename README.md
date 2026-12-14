@@ -65,6 +65,10 @@ AI features run with the user's own API key or, for the assistant and voice inpu
 
 Decks and cards live in the same workspace document as everything else. Decks can be grouped into subjects (the same ones as on the Study page), and a subject can be linked to a goal or a project. Add cards one by one, paste many (`question :: answer` per line) or let an agent create them through MCP. In a session you see the question, optionally type your answer, reveal the real one and grade yourself: Again, Hard, Good or Easy.
 
+### Archive
+
+Old material can be taken out of rotation without deleting it: archive a single card, a deck or a whole subject (with all its decks). Use the archive icon, the “Archive deck” button, the “Archived” switch of a subject, or drag a deck onto the archive field that appears while dragging. Archived items are not quizzed or counted as due, and the study notes of an archived subject drop out of the review lists. They are listed under “Archive” on the Quiz page; restoring keeps the schedule, so cards that became overdue in the meantime are due right away. Agents can archive decks and subjects with `update_deck` and `update_subject`.
+
 ### Multiple choice
 
 Pick "Multiple Choice" under "New card", enter 2 to 8 options and tick the correct ones: none, one or several. An explanation is optional.

@@ -1216,6 +1216,12 @@ p, .lead, .hint, .entry-preview { text-wrap: pretty; }
 .subject-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-left: auto; }
 .db-table .bc-tags { display: flex; margin-top: 4px; font-weight: 400; }
 .deck-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.archive-drop { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; padding: 18px; border: 1px dashed var(--line-strong); border-radius: var(--r-lg); color: var(--muted); font-size: 0.875rem; }
+.archive-row { display: flex; align-items: center; gap: 10px; }
+.archive-row > .list-row { flex: 1; min-width: 0; }
+.archive-row > .chip { flex: none; }
+.archive-child { padding-left: 28px; color: var(--muted); }
+.archive-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .card-form { display: flex; flex-direction: column; gap: 12px; }
 .card-form textarea, .card-rows textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); resize: vertical; line-height: 1.5; }
 .card-form textarea:focus, .card-rows textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

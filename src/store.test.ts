@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyDB, goalProgress, habitRate, newTask, normalize, projectStats, quizSubjects, removeSubject, studyArea, subjectLink, type DB, type Project } from './store'
+import { activeCards, emptyDB, goalProgress, habitRate, newTask, normalize, projectStats, quizSubjects, removeSubject, studyArea, subjectLink, type DB, type Project } from './store'
 
 const project = (id: string, p: Partial<Project> = {}): Project => ({ id, name: id, status: 'Doing', ...p })
 
@@ -134,5 +134,32 @@ describe('subjects', () => {
     expect(d.resources).toEqual([])
     expect(d.decks.map(k => k.resourceId)).toEqual([undefined, 'o'])
     expect(d.cards).toHaveLength(1)
+  })
+})
+
+describe('archive', () => {
+  const data = () => normalize({
+    areas: [{ id: 'a-school', name: 'Studium', icon: '' }],
+    resources: [{ id: 'r', name: 'Alt', icon: '', areaId: 'a-school' }],
+    decks: [{ id: 'd1', name: 'A', icon: '', resourceId: 'r', createdAt: '' }, { id: 'd2', name: 'B', icon: '', createdAt: '' }],
+    cards: [{ id: 'c1', deckId: 'd1' }, { id: 'c2', deckId: 'd2' }, { id: 'c3', deckId: 'd2', archived: true }],
+  })
+  const ids = (d: DB) => activeCards(d).map(c => c.id)
+
+  it('leaves out archived cards, decks and everything in an archived subject', () => {
+    const d = data()
+    expect(ids(d)).toEqual(['c1', 'c2'])
+    d.decks[1].archived = true
+    expect(ids(d)).toEqual(['c1'])
+    d.resources[0].archived = true
+    expect(ids(d)).toEqual([])
+    expect(quizSubjects(d)).toEqual([])
+  })
+
+  it('restores the previous state, keeping what was archived on its own', () => {
+    const d = data()
+    d.resources[0].archived = true
+    d.resources[0].archived = false
+    expect(ids(d)).toEqual(['c1', 'c2'])
   })
 })

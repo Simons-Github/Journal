@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useState } from 'react'
 import { Link } from 'react-router'
-import { BookStatus, NOTE_TYPES, PRIORITIES, Priority, ProjectStatus, Routine, STATUSES, habitRoutine, newNote, newTask, projectStats, removeSubject, subjectLink, useStore } from '../store'
+import { activeCards, BookStatus, NOTE_TYPES, PRIORITIES, Priority, ProjectStatus, Routine, STATUSES, habitRoutine, newNote, newTask, projectStats, removeSubject, subjectLink, useStore } from '../store'
 import { REVIEW_STEPS, addDays, today, uid } from '../utils'
 import { AutoText, Check, Modal, Progress, Prop, Stars, Switch } from './ui'
 import { TaskList } from './TaskList'
@@ -247,8 +247,8 @@ function LinkedSubjects({ goalId, projectId }: { goalId?: string; projectId?: st
       <div className="list">
         {subjects.map(r => {
           const decks = new Set(db.decks.filter(d => d.resourceId === r.id).map(d => d.id))
-          const cards = db.cards.filter(c => decks.has(c.deckId))
-          const due = dueQueue(cards).length
+          const cards = db.cards.filter(c => decks.has(c.deckId) && !c.archived)
+          const due = dueQueue(activeCards(db).filter(c => decks.has(c.deckId))).length
           return (
             <button key={r.id} className="list-row" onClick={() => ed.open('resource', r.id)}>
               <span>{r.icon} {r.name || tr('Unbenannt')}</span>
@@ -331,6 +331,7 @@ function ResourceEditor({ id, close, fresh }: { id: string; close: () => void; f
           </select>
         </label>
       </div>
+      {!fresh && <Prop label={tr('Archiviert')}><Switch label={tr('Archiviert')} checked={!!r.archived} onChange={archived => set({ archived })} /></Prop>}
       {decks.length > 0 && (
         <>
           <h3 className="sub">{tr('Stapel')}</h3>

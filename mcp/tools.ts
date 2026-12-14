@@ -117,8 +117,8 @@ export function registerTools(s: McpServer, backend: Backend) {
   }, args => run(() => backend.mutate('Stapel angelegt', d => ops.addDeck(d, args))))
 
   s.registerTool('update_deck', {
-    description: 'Changes a deck’s name, icon or subject; subjectId=null removes it from its subject. The cards stay as they are.',
-    inputSchema: { id: id('deck'), name: z.string().optional(), icon: z.string().optional().describe('One emoji'), subjectId: z.string().nullable().optional() },
+    description: 'Changes a deck’s name, icon or subject, or archives it: archived=true stops it from being quizzed and keeps all progress, false restores it. subjectId=null removes it from its subject. The cards stay as they are.',
+    inputSchema: { id: id('deck'), name: z.string().optional(), icon: z.string().optional().describe('One emoji'), subjectId: z.string().nullable().optional(), archived: z.boolean().optional() },
   }, args => run(() => backend.mutate('Stapel geändert', d => ops.updateDeck(d, args))))
 
   s.registerTool('list_subjects', {
@@ -133,8 +133,8 @@ export function registerTools(s: McpServer, backend: Backend) {
   }, args => run(() => backend.mutate('Fach angelegt', d => ops.addSubject(d, args))))
 
   s.registerTool('update_subject', {
-    description: 'Changes a subject’s name, icon or link. goalId replaces a linked project and vice versa; null removes the link.',
-    inputSchema: { id: id('subject'), name: z.string().optional(), icon: z.string().optional().describe('One emoji'), goalId: z.string().nullable().optional(), projectId: z.string().nullable().optional() },
+    description: 'Changes a subject’s name, icon or link, or archives it: archived=true stops all its decks from being quizzed and keeps all progress, false restores it. goalId replaces a linked project and vice versa; null removes the link.',
+    inputSchema: { id: id('subject'), name: z.string().optional(), icon: z.string().optional().describe('One emoji'), goalId: z.string().nullable().optional(), projectId: z.string().nullable().optional(), archived: z.boolean().optional() },
   }, args => run(() => backend.mutate('Fach geändert', d => ops.updateSubject(d, args))))
 
   const cardFront = z.string().max(ops.CARD_LIMITS.front + ops.CARD_LIMITS.diagram + 20).describe('One unambiguous question')

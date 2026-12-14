@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Note, studyArea, useStore } from '../store'
+import { Note, activeCards, isSubjectArchived, studyArea, useStore } from '../store'
 import { REVIEW_STEPS, addDays, dueLabel, fmtDate, today } from '../utils'
 import { useEditor } from '../components/Editor'
 import { CourseImportButton } from '../components/CourseImport'
@@ -19,11 +19,13 @@ export default function School() {
   const ed = useEditor()
   const [v, setV] = useState<(typeof VIEWS)[number]>('Alle')
   const area = studyArea(db)
-  const subjects = db.resources.filter(r => r.areaId === area?.id)
-  const notes = db.notes.filter(n => n.areaId === area?.id && !n.archived)
+  const all = db.resources.filter(r => r.areaId === area?.id)
+  const subjects = all.filter(r => !r.archived)
+  const oldSubjects = all.filter(r => r.archived)
+  const notes = db.notes.filter(n => n.areaId === area?.id && !n.archived && !isSubjectArchived(db, n.resourceId))
   const t = today()
   const subjectIds = new Set(subjects.map(s => s.id))
-  const dueCards = dueQueue(db.cards.filter(c => subjectIds.has(db.decks.find(d => d.id === c.deckId)?.resourceId || '')), t).length
+  const dueCards = dueQueue(activeCards(db).filter(c => subjectIds.has(db.decks.find(d => d.id === c.deckId)?.resourceId || '')), t).length
 
   const groups = [{ id: '', icon: '', name: tr('Ohne Resource / Fach') }, ...subjects]
     .map(s => ({ ...s, items: notes.filter(n => (n.resourceId || '') === s.id) }))
@@ -50,6 +52,12 @@ export default function School() {
           ))}
           <button className="gallery-card add-card" onClick={() => ed.createSubject({ areaId: area?.id })}>+ {tr('Neues Fach')}</button>
         </div>
+        {oldSubjects.length > 0 && (
+          <div className="archive-line">
+            <span className="small muted">{tr('Archiv')}:</span>
+            {oldSubjects.map(s => <button key={s.id} className="chip" onClick={() => ed.open('resource', s.id)}>{s.icon} {s.name || tr('Unbenannt')}</button>)}
+          </div>
+        )}
       </Section>
 
       <Section title="Lernzettel & Wiederholung" icon="🗓️" actions={<button className="chip" onClick={() => ed.createNote({ type: 'Lernzettel/Mitschrift', areaId: area?.id, nextReview: t })}>+ {tr('Lernzettel')}</button>}>

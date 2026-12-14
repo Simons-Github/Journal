@@ -16,15 +16,18 @@ interface Project { id: string; name: string; status: ProjectStatus; areaId?: st
 interface Goal { id: string; title: string; areaId?: string; done: boolean; deadline?: string; why: string }
 interface Area { id: string; name: string; icon?: string; archived?: boolean }
 
-interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string }
+interface Deck { id: string; name: string; icon: string; resourceId?: string; createdAt: string; archived?: boolean }
 /** In der App heißt eine Resource im Studium und Quiz „Fach“; höchstens eines von goalId und projectId */
-interface Subject { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string }
+interface Subject { id: string; name: string; icon: string; areaId?: string; goalId?: string; projectId?: string; archived?: boolean }
 export interface Choice { text: string; correct: boolean }
 interface Card {
   id: string; deckId: string; front: string; back: string; createdAt: string
   due: string; interval: number; reps: number; lapses: number
+  /** Genauer Zeitpunkt bei Lernschritten unter einem Tag (src/srs.ts) */
+  dueAt?: string | null
   /** Multiple Choice: keine, eine oder mehrere richtig; `back` ist dann eine optionale Erklärung */
   choices?: Choice[]
+  archived?: boolean
 }
 
 export class OpError extends Error {}
@@ -223,7 +226,7 @@ export function updateGoal(d: Data, p: GoalPatch): Change<{ goal: Goal }> {
 // ---------- Fächer ----------
 export function listSubjects(d: Data) {
   const decks = list<Deck>(d, 'decks')
-  return list<Subject>(d, 'resources').map(r => ({ id: r.id, name: r.name, icon: r.icon, areaId: r.areaId ?? null, goalId: r.goalId ?? null, projectId: r.projectId ?? null, decks: decks.filter(k => k.resourceId === r.id).length }))
+  return list<Subject>(d, 'resources').map(r => ({ id: r.id, name: r.name, icon: r.icon, areaId: r.areaId ?? null, goalId: r.goalId ?? null, projectId: r.projectId ?? null, archived: !!r.archived, decks: decks.filter(k => k.resourceId === r.id).length }))
 }
 
 export interface SubjectLinkInput { goalId?: string | null; projectId?: string | null }
@@ -249,16 +252,18 @@ export function addSubject(d: Data, i: NewSubject): Change<{ subject: Subject }>
   return { data: withKey(d, 'resources', [...list<Subject>(d, 'resources'), subject]), result: { subject } }
 }
 
-export interface SubjectPatch extends SubjectLinkInput { id: string; name?: string; icon?: string }
+export interface SubjectPatch extends SubjectLinkInput { id: string; name?: string; icon?: string; archived?: boolean }
 
 export function updateSubject(d: Data, p: SubjectPatch): Change<{ subject: Subject }> {
   const old = requireSubject(d, p.id)
   if (p.name !== undefined && !p.name.trim()) throw new OpError('Der Name darf nicht leer sein')
-  const next = patch(old, { name: p.name?.trim(), icon: p.icon?.trim() || undefined, ...subjectLinks(d, p) })
+  const next = patch(old, { name: p.name?.trim(), icon: p.icon?.trim() || undefined, archived: p.archived, ...subjectLinks(d, p) })
   return { data: withKey(d, 'resources', list<Subject>(d, 'resources').map(r => (r.id === p.id ? next : r))), result: { subject: next } }
 }
 
 // ---------- Quiz ----------
+/** Wie isDue in src/srs.ts: Lernschritte unter einem Tag erst ab ihrem genauen Zeitpunkt */
+const isCardDue = (c: Card, t0: string) => c.due < t0 || (c.due === t0 && (!c.dueAt || Date.parse(c.dueAt) <= Date.now()))
 export function listDecks(d: Data) {
   const cards = list<Card>(d, 'cards')
   const t0 = today()
@@ -266,14 +271,17 @@ export function listDecks(d: Data) {
   return list<Deck>(d, 'decks').map(k => {
     const own = cards.filter(c => c.deckId === k.id)
     const s = subjects.find(r => r.id === k.resourceId)
-    return { id: k.id, name: k.name, icon: k.icon, subject: s ? { id: s.id, name: s.name } : null, cards: own.length, due: own.filter(c => c.due <= t0).length }
+    // Wie activeCards in src/store.tsx: Archiviertes wird nicht abgefragt
+    const archived = !!k.archived || !!s?.archived
+    const active = own.filter(c => !c.archived)
+    return { id: k.id, name: k.name, icon: k.icon, subject: s ? { id: s.id, name: s.name } : null, archived, cards: active.length, due: archived ? 0 : active.filter(c => isCardDue(c, t0)).length }
   })
 }
 
 export function listCards(d: Data, deckId: string, limit = 200) {
   const deck = find(list<Deck>(d, 'decks'), deckId, 'Stapel')
   const own = list<Card>(d, 'cards').filter(c => c.deckId === deckId)
-  return { deck: { id: deck.id, name: deck.name }, total: own.length, cards: own.slice(0, limit).map(c => ({ id: c.id, front: c.front, back: c.back, ...(c.choices && { choices: c.choices }), due: c.due })) }
+  return { deck: { id: deck.id, name: deck.name }, total: own.length, cards: own.slice(0, limit).map(c => ({ id: c.id, front: c.front, back: c.back, ...(c.choices && { choices: c.choices }), due: c.due, ...(c.archived && { archived: true }) })) }
 }
 
 export function addDeck(d: Data, i: { name: string; icon?: string; subjectId?: string }): Change<{ deck: Deck }> {
@@ -285,12 +293,12 @@ export function addDeck(d: Data, i: { name: string; icon?: string; subjectId?: s
   return { data: withKey(d, 'decks', [...list<Deck>(d, 'decks'), deck]), result: { deck } }
 }
 
-export function updateDeck(d: Data, p: { id: string; name?: string; icon?: string; subjectId?: string | null }): Change<{ deck: Deck }> {
+export function updateDeck(d: Data, p: { id: string; name?: string; icon?: string; subjectId?: string | null; archived?: boolean }): Change<{ deck: Deck }> {
   const decks = list<Deck>(d, 'decks')
   const old = find(decks, p.id, 'Stapel')
   if (p.name !== undefined && !p.name.trim()) throw new OpError('Der Name darf nicht leer sein')
   if (p.subjectId) requireSubject(d, p.subjectId)
-  const next = patch(old, { name: p.name?.trim(), icon: p.icon?.trim() || undefined, resourceId: p.subjectId })
+  const next = patch(old, { name: p.name?.trim(), icon: p.icon?.trim() || undefined, resourceId: p.subjectId, archived: p.archived })
   return { data: withKey(d, 'decks', decks.map(k => (k.id === p.id ? next : k))), result: { deck: next } }
 }
 
